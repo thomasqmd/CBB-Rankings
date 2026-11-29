@@ -24,3 +24,7 @@ pilot/out/variants/games_*.rds
 paper/*_files/
 paper/*.tex
 paper/*.log
+
+# rendered outputs (rebuilt daily by tar_make; the dashboard is published to gh-pages, the reports stay private)
+docs/index.html
+docs/reports/*.html
