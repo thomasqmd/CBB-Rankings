@@ -25,7 +25,7 @@ FT_SHRINK <- 40                                                                 
 SHOT_MODEL_SEASONS <- 2                                                           # earlier seasons per shot model
 MIN_FAMILY_SHOTS <- 500                                                           # rarer families fold into "jumper"
 # Bump when parsing changes what sync writes: final seasons synced by an older version re-sync
-PREP_VERSION <- 8L         # 6: closing lines sided by ESPN and the odds archive (resolve_lines()); 7: ESPN's zero placeholders; 8: ESPN totals of 0 / -1 are no total
+PREP_VERSION <- 9L         # 6: closing lines sided by ESPN and the odds archive (resolve_lines()); 7: ESPN's zero placeholders; 8: ESPN totals of 0 / -1 are no total; 9: player-box possessions when the team box is missing
 FLOOR_MIN_GAMES <- 2       # non-neutral home games at a venue that make it a team's floor
 
 # ---- Games ------------------------------------------------------------------------
@@ -51,6 +51,18 @@ build_games <- function(season, division = c("all", "d1", "nond1")) {
       "select game_id, avg(field_goals_attempted - offensive_rebounds + total_turnovers + 0.475 * free_throws_attempted) poss
        from %s group by game_id", pq("team_box", season)))
   } else data.frame(game_id = integer(), poss = numeric())
+  # ESPN sometimes posts a final with player stats but no team box (e.g. Missouri State-Lindenwood,
+  # 2026-11-30): sum the players. Team turnovers are credited to no player, so this runs slightly low.
+  pb <- raw_path("espn", sprintf("player_box_%d.parquet", season))
+  if (file.exists(pb)) {
+    pposs <- DBI::dbGetQuery(con, sprintf(
+      "select game_id, avg(fga - orb + tov + 0.475 * fta) poss from (
+         select game_id, team_id, sum(field_goals_attempted) fga, sum(offensive_rebounds) orb,
+                sum(turnovers) tov, sum(free_throws_attempted) fta
+         from %s group by game_id, team_id having fga > 0)
+       group by game_id having count(*) = 2", pq("player_box", season)))
+    poss <- rbind(poss, pposs[!pposs$game_id %in% poss$game_id, ])
+  }
   cb <- cbbd_games(season)
   gone <- cb$game_id[cb$cbbd_status %in% "final" & !(is.na(cb$home_conf) & is.na(cb$away_conf)) & !cb$game_id %in% sched$game_id]
   extra <- if (length(gone)) read_espn_summaries(vapply(gone, fetch_espn_summary, character(1)))

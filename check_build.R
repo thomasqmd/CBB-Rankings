@@ -70,6 +70,13 @@ miss <- vapply(seasons, function(s) {
 }, integer(1))
 say(if (any(miss > 0)) "WARN" else "OK", "completed D1 games in CBBD missing from the games table: ",
     if (any(miss > 0)) paste(sprintf("%d: %d", seasons[miss > 0], miss[miss > 0]), collapse = ", ") else "none")
+# a completed game the model can't use (no possessions or period scores) drops out of the fit silently
+gl <- tryCatch(as.data.frame(tar_read_raw(sprintf("games_%d", current_cbb_season()))), error = \(e) NULL)
+if (!is.null(gl)) {
+  un <- gl[gl$division == "d1" & gl$completed %in% TRUE & !gl$played, ]
+  say(if (nrow(un)) "WARN" else "OK", "completed ", current_cbb_season(), " D1 games left out of the fit: ",
+      if (nrow(un)) paste(sprintf("%s %s @ %s", un$game_date, un$away, un$home), collapse = "; ") else "none")
+}
 for (t in c("player_box", "rosters", "substitutions")) {
   if (!t %in% tabs) { say("WARN", "no ", t, " table"); next }
   n <- DBI::dbGetQuery(con, sprintf("SELECT season, COUNT(*) n FROM %s GROUP BY season ORDER BY season", t))
