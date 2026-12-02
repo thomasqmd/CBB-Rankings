@@ -197,8 +197,13 @@ game_odds <- function(g, season, today = Sys.Date()) {
   done <- need & g$completed %in% TRUE
   ahead <- need & !g$completed %in% TRUE & !season_final(season, today) & (line_neutral(g) | g$line_split %in% TRUE) &
     g$game_date >= today & g$game_date <= today + LIVE_AHEAD
+  # a played game whose odds came back empty on or before game day (the 07:00 build asks before
+  # ESPN posts the day's lines) is asked once more; an answer from after the game stands
+  f <- raw_path("espn", "odds", sprintf("%d.json", g$game_id))
+  early <- done & file.exists(f) & file.size(f) < 200 & as.Date(file.mtime(f)) <= g$game_date
+  early[early] <- vapply(f[early], \(x) !length(tryCatch(jsonlite::fromJSON(x, simplifyVector = FALSE)$items, error = \(e) NULL)), logical(1))
   ids <- g$game_id[done | ahead]
-  fetch_espn_odds(ids, refresh = g$game_id[ahead])
+  fetch_espn_odds(ids, refresh = g$game_id[ahead | early])
   read_espn_odds(ids)
 }
 
