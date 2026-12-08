@@ -55,14 +55,18 @@ htl.html`<span>${dateLong} · ${(snap.n_games ?? 0).toLocaleString()} games</spa
 ```
 :::
 ::: {.strip-ctl .ctl}
+::: {.sel-season}
 ```{ojs}
 viewof season = Inputs.select(seasons, { label: "Season", value: seasons[0], format: seasonLabel })
 ```
+:::
+::: {.sel-week}
 ```{ojs}
 viewof week = Inputs.select(seasonSnaps.map(d => d.w), {
   label: "Through", value: seasonSnaps.at(-1).w, format: w => seasonSnaps.find(d => d.w === w).label
 })
 ```
+:::
 ```{ojs}
 htl.html`<div>${themeButton}</div>`
 ```
@@ -131,10 +135,12 @@ viewof teamId = teamPicker(d1, teamConf, "Team", pickedTeam ?? (byRes[0] ?? byPo
 :::
 :::
 ```{ojs}
-htl.html`<section class="team-top"><div class="tc" style="gap:14px;min-width:0">${logo(tRow.id, 52)}<div style="min-width:0">
+htl.html`<section class="team-top">
+  <span class="team-logo">${logo(tRow.id, 52)}</span>
   <h1 class="disp">${tRow.team}</h1>
-  <div class="team-meta">${[tRow.conf, `${tRow.wins ?? 0}–${tRow.losses ?? 0}`, tRow.ap ? `AP #${tRow.ap}` : null, tRow.tv_rk ? `Torvik #${tRow.tv_rk}` : null, tRow.seed ? `NCAA ${tRow.seed} seed` : null, tRow.elig ? null : "Not NCAA-tournament eligible"].filter(Boolean).map(s => htl.html`<span>${s}</span>`)}</div></div></div>
-  <button type="button" class="btn" onclick=${() => goCompare(tRow.id)}>Compare</button></section>`
+  <button type="button" class="btn team-cmp" onclick=${() => goCompare(tRow.id)}>Compare</button>
+  <div class="team-meta-wrap"><div class="team-meta">${[tRow.conf, `${tRow.wins ?? 0}–${tRow.losses ?? 0}`, tRow.ap ? `AP #${tRow.ap}` : null, tRow.tv_rk ? `Torvik #${tRow.tv_rk}` : null, tRow.seed ? `NCAA ${tRow.seed} seed` : null, tRow.elig ? null : "Not NCAA-tournament eligible"].filter(Boolean).map(s => htl.html`<span>${s}</span>`)}</div></div>
+</section>`
 ```
 ```{ojs}
 htl.html`<div>${teamBody}</div>`
@@ -415,8 +421,8 @@ themeButton = {
 
 ```{ojs}
 //| output: false
-fmtSigned = (x, d = 1) => x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d)
-fmtPct = x => x == null ? "–" : x >= 0.995 ? ">99%" : x < 0.005 ? (x > 0 ? "<1%" : "0%") : Math.round(x * 100) + "%"
+fmtSigned = (x, d = 1) => x == null || !Number.isFinite(x) ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d)
+fmtPct = x => x == null || !Number.isFinite(x) ? "–" : x >= 0.995 ? ">99%" : x < 0.005 ? (x > 0 ? "<1%" : "0%") : Math.round(x * 100) + "%"
 ord = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]) }
 dayFmt = iso => new Date(iso + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
 genAt = new Date(cfg.generated.slice(0, 16).replace(" ", "T"))
