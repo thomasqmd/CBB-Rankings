@@ -3,11 +3,17 @@
 #
 # A season's snapshot dates: opening night (preseason, prior only), then every Monday, then the
 # day after the title game (the final ratings, which seed next season's prior). In a live season
-# the last snapshot is today. Each snapshot predicts the D1 games until the next one.
-# Fits keep summaries, not draws.
+# the last snapshot is today. From DAILY_FIRST on, every game day has a snapshot: a daily one on
+# the days between Mondays, fitted on the games before it, predicting that day's games. Each snapshot
+# predicts the D1 games until the next one. Fits keep summaries, not draws.
 # ==============================================================================
 
 is_monday <- function(d) as.POSIXlt(d)$wday == 1
+
+# The first season with daily snapshots: 2023-24, the first with every book's prices (ESPN), so
+# betting comparisons use same-day predictions. Earlier seasons keep the weekly design (daily for
+# all of 2015-2023 would be about 1,200 more fits).
+DAILY_FIRST <- 2024L
 
 # Selection Monday: the day after the Sunday before the first NCAA tournament game
 selection_monday <- function(games) {
@@ -36,15 +42,20 @@ snapshot_dates <- function(games, season, today = Sys.Date(), cfg = model_config
   mondays <- mondays[is_monday(mondays) & mondays <= end]
   every <- max(1, cfg$snap_every %/% 7)
   mondays <- mondays[(seq_along(mondays) - 1) %% every == 0]
-  dates <- sort(unique(c(if (preseason) opening, mondays, if (end > opening) end)))
+  days <- if (season >= DAILY_FIRST) { x <- unique(d1$game_date); x[x > slate & x < end & !is_monday(x)] } else NULL
+  dates <- sort(unique(c(if (preseason) opening, mondays, days, if (end > opening) end)))
   sel <- selection_monday(d1)
-  kind <- ifelse(dates == opening, "preseason", ifelse(dates == end, if (live) "live" else "final", "weekly"))
+  kind <- ifelse(dates == opening, "preseason", ifelse(dates == end, if (live) "live" else "final",
+                                                       ifelse(dates %in% days, "daily", "weekly")))
   kind[!is.na(sel) & dates == sel & kind == "weekly"] <- "selection"
-  # each snapshot predicts until the next fixed one (a Monday); in a live season the last Monday
-  # predicts its week and today's snapshot the week from today, so neither input moves day to day
-  fixed <- dates[kind != "live"]
+  # A daily snapshot predicts until the next snapshot of any kind (the next game day). The others
+  # predict until the next fixed one (a Monday), as in the weekly seasons, so adding daily
+  # snapshots changes none of them; in a live season the last Monday predicts its week and today's
+  # snapshot the week from today. The backtest scores each game with its latest prediction.
+  fixed <- dates[!kind %in% c("live", "daily")]
   nxt <- vapply(seq_along(dates), function(i) {
-    later <- fixed[fixed > dates[i]]
+    later <- (if (kind[i] == "daily") dates else fixed)
+    later <- later[later > dates[i]]
     if (length(later)) later[1] else if (live) dates[i] + cfg$snap_every else NA_real_
   }, numeric(1))
   data.frame(snap_date = dates, next_date = as.Date(nxt), kind = kind)
@@ -253,6 +264,9 @@ snapshot_input <- function(games, dates, teams, prior, cfg = model_config(), cha
   inp <- prepare_input(games, dates$snap_date, teams, prior, cfg,
                        next_date = if (is.na(dates$next_date)) NULL else dates$next_date)
   inp$kind <- dates$kind
+  # a daily snapshot leaves out the rest of the schedule (its resume simulates nothing ahead), so
+  # a game added or moved later refits only the snapshots whose own day it touches
+  if (inp$kind %in% "daily") inp$remaining <- inp$remaining[0, ]
   inp$champs <- if (!is.null(champs)) champs[champs$game_date < dates$snap_date, ]      # only finals played by then
   inp$tourney <- tourney
   inp

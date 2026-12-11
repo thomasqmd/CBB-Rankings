@@ -10,7 +10,8 @@
 #     -> prior_<s>                preseason prior: our final ratings of s-1 and Torvik's, with the roster
 #                                 regression fit on earlier seasons (cfg$prior_method)
 #     -> tourney_<s>              conference-tournament sizes (last season's), for the season simulation
-#     -> dates_<s>                snapshot dates (opening night, Mondays, the day after the final)
+#     -> dates_<s>                snapshot dates (opening night, Mondays, the day after the final; from
+#                                 DAILY_FIRST, 2023-24, every game day: R/05_snapshot.R)
 #     -> champs_<s>               conference tournament champions (champions_db), for the automatic bids
 #     -> inputs_<s> [per date]    Stan inputs
 #     -> snaps_<s>  [per date]    ratings, resume, predictions, parameters, gates

@@ -62,7 +62,7 @@ can't take a bid.
 | ESPN bulk files ([sportsdataverse-data releases](https://github.com/sportsdataverse/sportsdataverse-data/releases)) | Schedule, team box, play-by-play (shots with coordinates, free throws) | Free, no key; refreshed daily in season |
 | [CollegeBasketballData](https://collegebasketballdata.com/) API | ESPN↔CBBD id map, conferences, period scores, seeds, closing lines, polls (final seasons), recruit ranks | `CFBD_API_KEY` (same key as CFB; quota shared, 1,000 calls/month): 8 calls per past season, ≤ 2 a day in season |
 | [Torvik](https://barttorvik.com/) CSV / JSON | Preseason ratings (time machine, day before opening night) and player tables (BPM, minutes) for the prior; benchmarks; ratings, T-Rank and WAB the day before each snapshot, shown on the dashboard | Free, no key |
-| ESPN APIs (core, site) | D1 membership by season; box scores of the ~60 completed games missing from the bulk files; daily injury report; live-season polls; team abbreviations for the dashboard; every book's line for neutral-site games, games whose CBBD providers disagree on the favourite and games CBBD has no line for (core odds, `data/raw/espn/odds/`) | Free, no key |
+| ESPN APIs (core, site) | D1 membership by season; box scores of the ~60 completed games missing from the bulk files; daily injury report; live-season polls; team abbreviations for the dashboard; every book's line for neutral-site games, games whose CBBD providers disagree on the favourite and games CBBD has no line for (core odds, `data/raw/espn/odds/`); every book's opening and closing lines with prices for every played game from 2023-24 on (`pilot/19_book_lines.R`) | Free, no key |
 | [Sportsbook Review odds archive](https://www.sportsbookreviewsonline.com/scoresoddsarchives/ncaabasketball/ncaabasketballoddsarchives.htm) | Closing spread and total with the favourite named by team, 2014-15 to 2020-21: the side of neutral-site lines where ESPN's books can't be trusted (`data/raw/sbr/`) | Free, one file a season |
 | `data/d1_transitions.csv` | Teams moving up to D1 and their first NCAA-tournament-eligible season (from school and NCAA announcements) | Hand-kept |
 
@@ -122,6 +122,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cbb-rankings.injurie
 | `pilot/12_variants.R` | Model-variant backtest on a fixed subset of snapshots (`pilot/out/12_variants.md`) |
 | `pilot/13_roster_prior.R` | Roster prior evaluation (`pilot/out/roster_eval.rds`) |
 | `pilot/14_resume_validation.R` | At-large overlap, seed correlation, Torvik WAB (`pilot/out/14_resume_validation.md`) |
+| `pilot/19_book_lines.R` | $1 a game on the model's side of each book's opening and closing spread and total, at the book's own prices (`pilot/out/19_book_lines.md`) |
 
 ## Pipeline (`targets`)
 
@@ -129,7 +130,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cbb-rankings.injurie
 sync (ESPN + CBBD + Torvik → data/cbb.duckdb)
   └ per season s: data_s → shotmodel_s (trained on s−2, s−1) → games_s (signals, venue) → teams_s (D1 membership, bans)
                   roster_s (Torvik players, recruits) → prior_s (final ratings of s−1 + Torvik preseason + roster) → dates_s
-                  tourney_s (conference-tournament sizes) → inputs_s[date] → snaps_s[date]   (opening night, Mondays, day after the final)
+                  tourney_s (conference-tournament sizes) → inputs_s[date] → snaps_s[date]   (opening night, Mondays, day after the final;
+                                                                                              from 2023-24 every game day)
   → snapshots → backtest, coverage, venues, shot_calibration
   → dashboard_data → docs/index.html, docs/reports/*.html
 ```

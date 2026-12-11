@@ -22,7 +22,9 @@
 # conference-tournament sizes.
 # ==============================================================================
 
+# The paper studies the weekly design: daily snapshots (DAILY_FIRST on) are left out of every kit.
 season_kit <- function(season, games, dates, teams, prior, champs = NULL, tourney = NULL) {
+  dates <- dates[!dates$kind %in% "daily", ]
   list(season = as.integer(season), games = games, dates = dates, teams = teams, prior = prior,
        champs = champs, tourney = tourney)
 }

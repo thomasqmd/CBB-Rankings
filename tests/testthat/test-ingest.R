@@ -72,3 +72,30 @@ test_that("a season with new columns rewrites the table", {
   expect_equal(out$season, c(2015L, 2015L, 2016L))
   expect_equal(out$y, c(NA, NA, "a"))
 })
+
+test_that("book lines: open and close from the home side, prices, EVEN and PK, live books left out", {
+  side <- \(ps, px) list(pointSpread = list(american = ps), spread = list(american = px))
+  tot <- \(t, o, u) list(total = list(american = t), over = list(american = o), under = list(american = u))
+  book <- function(name, home, away, total = list()) c(list(provider = list(name = name), homeTeamOdds = home, awayTeamOdds = away), total)
+  items <- list(
+    # open and close
+    book("DraftKings", list(open = side("-1.5", "-106"), close = side("-2.5", "-110")),
+         list(open = side("+1.5", "-114"), close = side("+2.5", "-110")),
+         list(open = tot("160.5", "-110", "EVEN"), close = tot("158.5", "-105", "-115"))),
+    # no close: current stands in; pick'em open; no total
+    book("MGM", list(open = side("PK", "EVEN"), current = side("-1", "-110")), list(open = side("PK", "-120"), current = side("+1", "-110"))),
+    book("DraftKings - Live Odds", list(open = side("-3.5", "-110")), list(open = side("+3.5", "-110"))),
+    book("teamrankings", list(), list()))                                          # no lines
+  dir <- withr::local_tempdir()
+  withr::local_dir(dir)
+  dir.create(file.path("data", "raw", "espn", "odds"), recursive = TRUE)
+  jsonlite::write_json(list(items = items), file.path("data", "raw", "espn", "odds", "1.json"), auto_unbox = TRUE)
+  out <- read_espn_book_lines(c(1L, 2L))                                           # game 2 has no file
+  out <- out[order(out$book, out$line != "open"), ]
+  expect_equal(paste(out$book, out$line), c("DraftKings open", "DraftKings close", "MGM open", "MGM close"))
+  expect_equal(out$spread, c(-1.5, -2.5, 0, -1))
+  expect_equal(out$home_price, c(-106, -110, 100, -110))
+  expect_equal(out$away_price, c(-114, -110, -120, -110))
+  expect_equal(out$total, c(160.5, 158.5, NA, NA))
+  expect_equal(out$under_price, c(100, -115, NA, NA))
+})

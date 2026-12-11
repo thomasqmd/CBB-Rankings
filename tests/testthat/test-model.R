@@ -48,3 +48,18 @@ test_that("a stray game the day before opening night doesn't start the weekly sn
   expect_equal(d$snap_date[d$kind == "weekly"], as.Date("2026-11-09"))
   expect_equal(d$next_date[1], as.Date("2026-11-09"))            # preseason covers opening week
 })
+
+test_that("daily snapshots: every non-Monday game day from DAILY_FIRST, each predicting its own day", {
+  g <- toy_games()[rep(1:3, length.out = 26), ]
+  g$game_id <- seq_len(nrow(g)); g$played <- TRUE
+  # opening slate Mon 2026-11-02 (20 games), then Tue 11-03, Thu 11-05, Mon 11-09, Wed 11-11, Fri 11-13
+  g$game_date <- as.Date(c(rep("2026-11-02", 20), "2026-11-03", "2026-11-05", "2026-11-09", "2026-11-11", "2026-11-13", "2026-11-13"))
+  d <- snapshot_dates(g, 2027, today = as.Date("2026-11-12"))
+  expect_equal(d$snap_date, as.Date(c("2026-11-02", "2026-11-03", "2026-11-05", "2026-11-09", "2026-11-11", "2026-11-12")))
+  expect_equal(d$kind, c("preseason", "daily", "daily", "weekly", "daily", "live"))
+  expect_equal(d$next_date[d$kind == "daily"], as.Date(c("2026-11-05", "2026-11-09", "2026-11-12")))
+  expect_equal(d$next_date[d$kind %in% c("preseason", "weekly")], as.Date(c("2026-11-09", "2026-11-16")))   # unchanged by the daily ones
+  # seasons before DAILY_FIRST stay weekly
+  g23 <- g; g23$game_date <- g23$game_date - 4 * 365
+  expect_false(any(snapshot_dates(g23, DAILY_FIRST - 1L, today = as.Date("2022-11-12"))$kind == "daily"))
+})

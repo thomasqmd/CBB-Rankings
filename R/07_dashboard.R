@@ -39,7 +39,8 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
                                  torvik = NULL, champs = NULL) {
   all_s <- sort(unique(snapshots$ratings$season))
   seasons <- if (is.null(seasons)) utils::tail(all_s, DASH_SEASONS) else intersect(seasons, all_s)
-  keep <- function(df) df[df$season %in% seasons, ]
+  # daily snapshots (DAILY_FIRST on) feed the backtest's predictions; the dashboard keeps the weekly series
+  keep <- function(df) df[df$season %in% seasons & !(if (is.null(df$kind)) FALSE else df$kind %in% "daily"), ]
   rt <- need(keep(snapshots$ratings), c("tempo", "off", "def", "tempo_eff", "total_eff"))
   rs <- need(keep(snapshots$resume), c("proj_wab", "p_auto", "p_at_large", "p_field", "p_conf_reg", "luck", "sor", "colley",
                                        paste0("q", rep(1:4, each = 2), c("_w", "_l"))))

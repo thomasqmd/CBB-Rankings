@@ -575,6 +575,43 @@ read_espn_odds <- function(game_ids) {
   out[!is.na(out$book) & !grepl("live odds", out$book, ignore.case = TRUE), ]
 }
 
+# Cached ESPN odds -> each book's opening and closing line with its prices, one row per (game,
+# book, line = "open" / "close"): the spread from the home side (negative = home favoured), the
+# home and away prices, the total with the over and under prices. Prices are American odds
+# ("EVEN" = +100; a "PK" spread is 0). The close is ESPN's `close`, else `current` (the last line
+# before the game when the file was fetched after it). ESPN carries these prices from 2023-24 on.
+# In-game lines and lines with neither a spread nor a total are left out.
+read_espn_book_lines <- function(game_ids) {
+  empty <- data.frame(game_id = integer(), book = character(), line = character(), spread = numeric(), home_price = numeric(),
+                      away_price = numeric(), total = numeric(), over_price = numeric(), under_price = numeric())
+  amer <- function(v) {
+    v <- toupper(as.character(v %||% NA_character_))
+    if (v %in% c("EVEN", "EV")) return(100)
+    if (v %in% c("PK", "PICK")) return(0)
+    suppressWarnings(as.numeric(v))
+  }
+  f <- raw_path("espn", "odds", sprintf("%d.json", game_ids))
+  rows <- lapply(which(file.exists(f)), function(i) {
+    it <- tryCatch(jsonlite::fromJSON(f[i], simplifyVector = FALSE)$items, error = \(e) NULL)
+    if (!length(it)) return(NULL)
+    one <- function(at) {
+      side <- \(o, k) if (k == "open") o$open else o$close %||% o$current
+      col <- \(get) vapply(it, \(p) amer(get(p)), 0)
+      data.frame(game_id = as.integer(game_ids[i]), book = vapply(it, \(p) p$provider$name %||% NA_character_, ""), line = at,
+                 spread = col(\(p) side(p$homeTeamOdds, at)$pointSpread$american),
+                 home_price = col(\(p) side(p$homeTeamOdds, at)$spread$american),
+                 away_price = col(\(p) side(p$awayTeamOdds, at)$spread$american),
+                 total = col(\(p) side(p, at)$total$american),
+                 over_price = col(\(p) side(p, at)$over$american),
+                 under_price = col(\(p) side(p, at)$under$american))
+    }
+    rbind(one("open"), one("close"))
+  })
+  out <- do.call(rbind, rows)
+  if (is.null(out)) return(empty)
+  out[!is.na(out$book) & !grepl("live odds", out$book, ignore.case = TRUE) & !(is.na(out$spread) & is.na(out$total)), ]
+}
+
 # ---- Injuries ----------------------------------------------------------------------
 
 # ESPN's injury report has no history: one copy is archived per day the poller or a build runs
