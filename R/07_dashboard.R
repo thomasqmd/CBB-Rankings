@@ -35,8 +35,32 @@ snap_label <- function(d, kind) {
 # torvik: torvik_snapshots() rows (Torvik's ratings the day before each snapshot), shown beside ours
 #   with the resume recomputed from them (tv_wab, tv_rrk; torvik_resume()) and Torvik's own WAB;
 # champs: conference champions (season, conf, game_date, team_id), for that resume's automatic bids
+# Each played D1 game's opening and closing spread, with both sides' prices, from one book
+# (DraftKings, else ESPN BET, else another) in ESPN's odds feed: the Games tab's Model vs. Vegas card.
+# Odds are fetched once per game; a file saved on or before game day may hold a pre-game line in
+# place of the close, so it is fetched again. An opening spread that is the mirror image of the
+# close (ESPN quoting a neutral-court game from the wrong side) is dropped.
+dash_book_spreads <- function(games) {
+  g <- dplyr::bind_rows(lapply(games, \(x) x[x$division %in% "d1" & x$played %in% TRUE, c("game_id", "game_date")]))
+  if (!nrow(g)) return(NULL)
+  f <- raw_path("espn", "odds", sprintf("%d.json", g$game_id))
+  early <- file.exists(f) & as.Date(file.mtime(f)) <= g$game_date
+  invisible(fetch_espn_odds(g$game_id, refresh = g$game_id[early]))
+  bl <- read_espn_book_lines(g$game_id)
+  bl$book[bl$book == "Draft Kings"] <- "DraftKings"
+  ok <- \(p) !is.na(p) & abs(p) >= 100
+  bl <- bl[!is.na(bl$spread) & ok(bl$home_price) & ok(bl$away_price), c("game_id", "book", "line", "spread", "home_price", "away_price")]
+  w <- tidyr::pivot_wider(bl, names_from = "line", values_from = c("spread", "home_price", "away_price"))
+  w <- w[!is.na(w$spread_open) & !is.na(w$spread_close), ]
+  w <- w[order(match(w$book, c("DraftKings", "ESPN BET"), nomatch = 3L), w$book), ]
+  w <- w[!duplicated(w$game_id), ]
+  mirrored <- sign(w$spread_open) != sign(w$spread_close) & abs(w$spread_open) >= 2 & abs(w$spread_close) >= 2 &
+    abs(w$spread_open + w$spread_close) <= 2
+  as.data.frame(w[!mirrored, ])
+}
+
 build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_config(), seasons = NULL,
-                                 torvik = NULL, champs = NULL) {
+                                 torvik = NULL, champs = NULL, book = NULL) {
   all_s <- sort(unique(snapshots$ratings$season))
   seasons <- if (is.null(seasons)) utils::tail(all_s, DASH_SEASONS) else intersect(seasons, all_s)
   # daily snapshots (DAILY_FIRST on) feed the backtest's predictions; the dashboard keeps the weekly series
@@ -145,6 +169,8 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
     g <- need(g[g$division %in% "d1", ], "cbbd_status")
     g$conf_game <- !is.na(g$home_conf) & g$home_conf == g$away_conf
     b <- bt[match(paste(g$season, g$game_id), paste(bt$season, bt$game_id)), ]
+    bk <- if (is.null(book)) data.frame(spread_open = rep(NA_real_, nrow(g))) else book[match(g$game_id, book$game_id), ]
+    for (k in c("spread_close", "home_price_open", "away_price_open", "home_price_close", "away_price_close")) if (is.null(bk[[k]])) bk[[k]] <- NA_real_
     latest <- max(rt$snap_date[rt$season == g$season[1]])
     lr <- rt[rt$season == g$season[1] & rt$snap_date == latest, ]
     lp <- pa[pa$season == g$season[1] & pa$snap_date == latest, ]
@@ -176,7 +202,11 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
                  line = round(-sg * g$spread, 1), ou = g$total_line,
                  fut_margin = ifelse(played, NA, round(sg * fut_m, 1)), fut_wp = ifelse(played, NA, round(if (home) fut_wp else 1 - fut_wp, 3)),
                  fut_total = ifelse(played, NA, round(fut_t, 1)),
-                 wab_game = ifelse(played, round(((g$home_score - g$away_score) * sg > 0) - pb(if (home) g$away_id else g$home_id, sg * game_site(g)), 2), NA))
+                 wab_game = ifelse(played, round(((g$home_score - g$away_score) * sg > 0) - pb(if (home) g$away_id else g$home_id, sg * game_site(g)), 2), NA),
+                 # one book's opening and closing line from this side (as `line`) and this side's and the other side's prices
+                 line_open = round(-sg * bk$spread_open, 1), line_close = round(-sg * bk$spread_close, 1),
+                 po_self = if (home) bk$home_price_open else bk$away_price_open, po_opp = if (home) bk$away_price_open else bk$home_price_open,
+                 pc_self = if (home) bk$home_price_close else bk$away_price_close, pc_opp = if (home) bk$away_price_close else bk$home_price_close)
     }
     rbind(one(TRUE), one(FALSE))
   }))

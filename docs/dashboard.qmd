@@ -303,7 +303,7 @@ htl.html`<section class="lede"><h1 class="disp">${pollsHeadline}</h1></section>`
 ```
 ::: {.ctl-row .ctl .seg .spread}
 ```{ojs}
-htl.html`<p class="lead-p" style="max-width:none"><span class="hide-xs">Top ${pollDepth} by system · right</span><span class="show-xs-inline">Right</span> column shows resume rank <span style="white-space:nowrap">(<strong class="res-t">blue</strong> = 10+ apart)</span>.</p>`
+htl.html`<p class="lead-p" style="max-width:none"><span class="ph">Right column is team's resume rank</span><span class="ph-sep"> · </span><span class="ph"><strong style="color:var(--up)">Underrated</strong> by ${POLL_GAP}+ spots</span><span class="ph-sep"> · </span><span class="ph"><strong style="color:var(--down)">Overrated</strong> by ${POLL_GAP}+ spots</span></p>`
 ```
 ::: {.hide-xs}
 ```{ojs}
@@ -422,6 +422,10 @@ themeButton = {
 ```{ojs}
 //| output: false
 fmtSigned = (x, d = 1) => x == null || !Number.isFinite(x) ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d)
+// A poll's rank is colored when it is further from the resume rank than the model's own uncertainty: the
+// median width of the top 25's 80% resume-rank intervals (at least 3 spots)
+POLL_GAP = { const t = d1.filter(d => d.rrk != null && d.rrk <= 25 && d.rrk_lo != null); return t.length ? Math.max(3, Math.ceil(d3.median(t, d => d.rrk_hi - d.rrk_lo))) : 10 }
+pct1 = x => x == null || !Number.isFinite(x) ? "–" : (x * 100).toFixed(1) + "%"
 fmtPct = x => x == null || !Number.isFinite(x) ? "–" : x >= 0.995 ? ">99%" : x < 0.005 ? (x > 0 ? "<1%" : "0%") : Math.round(x * 100) + "%"
 ord = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]) }
 dayFmt = iso => new Date(iso + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
@@ -586,7 +590,7 @@ rankingsTable = {
     </div></div>
     ${allRows.length > 25 && confPick === "all" && !q ? htl.html`<div class="rk-more"><button type="button" class="btn" onclick=${() => { mutable showAllRanks = !showAllRanks }}>${showAllRanks ? "Show top 25" : `Show all ${allRows.length} D1 teams`}</button></div>` : ""}
     <div class="rk-foot">
-      <span>WAB: wins above the last team into the NCAA field. Power: pts/100 possessions vs. average D1 on a neutral floor.<span class="hide-sm"> Hover WAB or Power for 80% rank intervals.</span> Home court: ${fmtSigned(snap.hca)} pts.${hasTv ? htl.html`<span class="hide-sm"> Torvik: T-Rank pts/100 (hover for Torvik WAB rank).</span>` : ""}</span>
+      <span><span class="sent">WAB: wins above the last team into the NCAA field.</span><span class="sent">Power: pts/100 possessions vs. average D1 on a neutral floor.</span><span class="sent hide-sm">Hover WAB or Power for 80% rank intervals.</span><span class="sent">Home court: ${fmtSigned(snap.hca)} pts.</span>${hasTv ? htl.html`<span class="sent hide-sm">Torvik: T-Rank pts/100 (hover for Torvik WAB rank).</span>` : ""}</span>
     </div></div>`
 }
 ```
@@ -908,7 +912,7 @@ powerBody = {
         </div>${mSide(b, "b")}</section>
       <section class="tape">${tape}</section>
     </div>
-    <section class="matchup-right"><div style="display:flex;flex-direction:column;gap:2px"><h2 class="disp" style="font-size:24px">Margin distribution</h2><span class="note">Model uncertainty across game noise and rating error</span></div><div class="chart-scroll">${chart}</div></section></div>`
+    <section class="matchup-right"><div style="display:flex;flex-direction:column;gap:2px"><h2 class="disp" style="font-size:24px">Margin distribution</h2></div><div class="chart-scroll">${chart}</div></section></div>`
 }
 ```
 
@@ -926,13 +930,22 @@ isTop = g => [byId.get(g.id), byId.get(g.opp_id)].some(d => d && ((d.rrk ?? 999)
 rankKey = g => d3.min([byId.get(g.id), byId.get(g.opp_id)].filter(Boolean), d => Math.min(d.rrk ?? 999, d.prk + 5)) ?? 999
 seasonPlayed = d3.groups(G.filter(d => d.s === season && d.date <= gamesDay && d.result != null && d.pre_margin != null), d => d.game_id).map(([, s]) => s[0])
 vsVegas = {
-  const r = seasonPlayed.filter(g => g.line != null)
+  // the season so far, on the games with a book's opening and closing spread and prices
+  const r = seasonPlayed.filter(g => g.line_open != null && g.line_close != null)
   const act = g => g.pts - g.opp_pts
-  const decided = r.filter(g => act(g) !== 0 && gm(g) !== 0 && g.line !== 0)
+  const miss = f => d3.mean(r, g => Math.abs(f(g) - act(g)))
+  const winners = f => d3.mean(r.filter(g => act(g) !== 0 && f(g) !== 0), g => Math.sign(f(g)) === Math.sign(act(g)) ? 1 : 0)
+  // the model's side of the spread: win rate, and the win rate its prices needed to break even
+  const implied = p => p < 0 ? -p / (-p + 100) : 100 / (p + 100)
+  const ats = (k, self, opp) => {
+    const b = r.filter(g => act(g) !== g[k] && gm(g) !== g[k])
+    return { win: d3.mean(b, g => Math.sign(act(g) - g[k]) === Math.sign(gm(g) - g[k]) ? 1 : 0),
+             be: d3.mean(b, g => implied(gm(g) > g[k] ? g[self] : g[opp])) }
+  }
   return { n: r.length,
-    mae: d3.mean(r, g => Math.abs(gm(g) - act(g))), maeV: d3.mean(r, g => Math.abs(g.line - act(g))),
-    acc: d3.mean(decided, g => Math.sign(gm(g)) === Math.sign(act(g)) ? 1 : 0), accV: d3.mean(decided, g => Math.sign(g.line) === Math.sign(act(g)) ? 1 : 0),
-    ats: d3.mean(r.filter(g => act(g) !== g.line && gm(g) !== g.line), g => Math.sign(act(g) - g.line) === Math.sign(gm(g) - g.line) ? 1 : 0) }
+    mae: miss(gm), maeO: miss(g => g.line_open), maeC: miss(g => g.line_close),
+    acc: winners(gm), accO: winners(g => g.line_open), accC: winners(g => g.line_close),
+    atsO: ats("line_open", "po_self", "po_opp"), atsC: ats("line_close", "pc_self", "pc_opp") }
 }
 gamesFinal = gameRows(gamesDay).filter(g => g.result != null)
 gamesHeadline = {
@@ -951,18 +964,21 @@ gamesHeadline = {
 gamesScorecard = {
   const v = vsVegas
   if (!v.n) return htl.html``
-  const diff = (a, b, dd, hiBetter = false, suf = "") => {
-    const x = Number(a.toFixed(dd)) - Number(b.toFixed(dd))
-    if (x === 0) return htl.html`<span class="muted">even with Vegas</span>`
-    const col = (hiBetter ? x > 0 : x < 0) ? "var(--up)" : "var(--down)"
-    return htl.html`model <strong style=${{ color: col }}>${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(dd)}${suf}</strong>`
-  }
-  return htl.html`<section style="border-top:1px solid var(--rule-2);padding-top:12px">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:8px">${eyebrow(`Model vs. Vegas · ${seasonLabel(season)} · ${v.n.toLocaleString()} games`, "var(--navy)")}<span class="note hide-xs">Pregame closing lines</span></div>
+  // each line's value, then the model's gap to it in parentheses: green where the model is ahead, red where it trails
+  const signed = (x, d) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(d)
+  const gap = (x, d, ahead) => { const r = Number(x.toFixed(d)); return htl.html`<span style=${{ color: r === 0 ? "inherit" : ahead ? "var(--up)" : "var(--down)" }}>(${signed(r, d)})</span>` }
+  const row = (val, label, g) => htl.html`<span style="display:block;white-space:nowrap"><strong>${val}</strong> ${label}${g ? htl.html` ${g}` : ""}</span>`
+  const pp = (a, b) => 100 * (a - b)
+  const be = pct1(v.atsO.be) === pct1(v.atsC.be) ? pct1(v.atsO.be) : `${pct1(v.atsO.be)} / ${pct1(v.atsC.be)}`
+  return htl.html`<section class="vv-card" style="border-top:1px solid var(--rule-2);padding-top:12px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:8px">${eyebrow(htl.html`<span style="white-space:nowrap">Model vs. Vegas</span> · <span style="white-space:nowrap">${seasonLabel(season)} · ${v.n.toLocaleString()} games</span>`, "var(--navy)")}</div>
     <div class="cols cols-3 games-kpi" style="border-top:0;padding-top:0">
-      ${kv("Avg miss", htl.html`<span>${v.mae.toFixed(2)} <small>Vegas ${v.maeV.toFixed(2)}</small></span>`, diff(v.mae, v.maeV, 2, false, " pts"))}
-      ${kv("Winners", htl.html`<span>${fmtPct(v.acc)} <small>Vegas ${fmtPct(v.accV)}</small></span>`, diff(v.acc * 100, v.accV * 100, 0, true, "%"))}
-      ${kv("Against spread", htl.html`<span>${fmtPct(v.ats)} <small>52.4% break-even</small></span>`, "Model side vs. close")}
+      ${kv("Avg miss (pts)", htl.html`<span>${v.mae.toFixed(2)}</span>`,
+           htl.html`${row(v.maeO.toFixed(2), "open", gap(v.mae - v.maeO, 2, v.mae < v.maeO))}${row(v.maeC.toFixed(2), "close", gap(v.mae - v.maeC, 2, v.mae < v.maeC))}`)}
+      ${kv("Winners", htl.html`<span>${pct1(v.acc)}</span>`,
+           htl.html`${row(pct1(v.accO), "open", gap(pp(v.acc, v.accO), 1, v.acc > v.accO))}${row(pct1(v.accC), "close", gap(pp(v.acc, v.accC), 1, v.acc > v.accC))}`)}
+      ${kv(htl.html`<span class="hide-xs">Against the spread</span><span class="show-xs-inline">Against spread</span>`, htl.html`<span style="white-space:nowrap">${pct1(v.atsO.win)} <small>open ${gap(pp(v.atsO.win, v.atsO.be), 1, v.atsO.win > v.atsO.be)}</small></span>`,
+           htl.html`${row(pct1(v.atsC.win), "close", gap(pp(v.atsC.win, v.atsC.be), 1, v.atsC.win > v.atsC.be))}${row(be, "to break even")}`)}
     </div></section>`
 }
 gamesBody = {
@@ -1027,12 +1043,12 @@ gamesBody = {
   const empty = t => htl.html`<p class="note">${t}</p>`
   return htl.html`<div style="display:flex;flex-direction:column;gap:24px">
     ${up.length || gameRows(gamesDay).some(g => g.result == null && !g.status) ? htl.html`<section><div class="sec-h"><h2 class="disp">Upcoming</h2>
-      <span class="note">${up.length} game${up.length === 1 ? "" : "s"} · win odds · Split = 4+ pt gap vs. Vegas</span></div>
+      <span class="note">Split marks a 4+ point gap with Vegas</span></div>
       ${up.length === 1 ? featUpCard(up[0]) : up.length ? htl.html`<div class="cards broadsheet-list">${up.map(upCard)}</div>` : empty("No games match these filters.")}</section>` : ""}
     ${off.length ? htl.html`<section>${eyebrow("Postponed or cancelled", "var(--ink-3)")}
       <p class="note">${off.map(g => `${g.opp} ${g.venue === "N" ? "vs." : "at"} ${g.team} (${g.status})`).join(" · ")}</p></section>` : ""}
     ${gamesFinal.length ? htl.html`<section><div class="sec-h"><div>${eyebrow("Final", "var(--navy)")}<h2 class="disp">${dayFmt(gamesDay)} results</h2></div>
-      <span class="note">Pregame spreads · ✓ marks closer line</span></div>
+</div>
       ${fin.length ? htl.html`<div class="cards broadsheet-list">${fin.map(finCard)}</div>` : empty("No games match these filters.")}</section>` : ""}
     ${gamesScorecard}
   </div>`
@@ -1053,14 +1069,14 @@ bracketTiles = {
   if (!hasOdds) return htl.html``
   const one = proj.field[0]
   const expMid = d3.sum(d1.filter(d => grpOf(d) === "Mid"), d => d.p_field ?? 0)
-  return htl.html`<p class="lead-p" style="margin-top:-12px;max-width:none">Top overall seed: <strong>${one?.team ?? "–"}</strong> (proj. WAB ${fmtSigned(one?.proj_wab, 1)}) · ${snap.field}-team field (${proj.autos.length} auto, ${snap.field - proj.autos.length} at-large, ~${Math.round(expMid)} mid&#8209;majors).</p>`
+  return htl.html`<p class="lead-p" style="margin-top:-12px;max-width:none"><span class="ph">Top overall seed: <strong>${one?.team ?? "–"}</strong> (proj. WAB ${fmtSigned(one?.proj_wab, 1)})</span><span class="ph-sep"> · </span><span class="ph">${snap.field}-team field (${proj.autos.length} auto, ${snap.field - proj.autos.length} at-large, ~${Math.round(expMid)} mid&#8209;majors).</span></p>`
 }
 bracketBubble = {
   if (!hasOdds) return htl.html``
   const col = (t, rows) => htl.html`<section><h2 class="disp" style="font-size:22px">${t}</h2>
     <div style="margin-top:6px">${rows.map(d => htl.html`<div class="bubble-row">${logo(d.id, 22)}<span class="nm">${teamLink(d)}<span class="sub">${d.conf} · ${d.wins}–${d.losses}</span></span><span class="r">${fmtPct(d.p_field)}</span></div>`)}</div></section>`
   const n = proj.atl.length
-  return htl.html`<div>${secH("The bubble", htl.html`<span class="note">At-large teams by field probability</span>`)}
+  return htl.html`<div>${secH("The bubble")}
     <div class="bubble-frame"><div class="bubble">
       ${col("Last four byes", proj.atl.slice(Math.max(0, n - nPlayAtl - 4), n - nPlayAtl))}
       ${col("Last four in", proj.atl.slice(Math.max(0, n - 4)))}
@@ -1083,8 +1099,8 @@ bracketSeeds = {
   const lines = d3.groups(seeded.sort((a, b) => a.line - b.line || (a.playin ?? false) - (b.playin ?? false) || byW(a, b)), d => d.line)
   const actual = d1.some(d => d.seed != null)
   const round = snap.field === 76 ? "Opening Round" : "First Four"
-  return htl.html`<section>${secH("Seed list", htl.html`<span class="note">${actual ? "Committee seed in parentheses · " : ""}* automatic bid${PLAYIN ? ` · PI ${round} play-in` : ""}</span>`)}
-    <div class="seedlines-frame"><div class="seedlines">${lines.map(([k, ts]) => htl.html`<div class="seedline"><span class="n">${k}</span><div class="tms">${ts.map(d => htl.html`<span class="tm">${logo(d.id, 19)}<button type="button" class="tc-n" onclick=${() => goToTeam(d.id)}>${d.team}${proj.autoIds.has(d.id) ? "*" : ""}</button>${d.playin ? htl.html`<span class="auto">PI</span>` : ""}${d.seed ? htl.html`<span class="note">(${d.seed})</span>` : ""}</span>`)}</div></div>`)}</div></div></section>`
+  return htl.html`<section>${secH("Seed list", htl.html`<span class="note">${actual ? htl.html`<span class="ph">Committee seed in parentheses</span><span class="ph-sep"> · </span>` : ""}<span class="ph">* Automatic bid</span>${PLAYIN ? htl.html`<span class="ph-sep"> · </span><span class="ph">† ${round}</span>` : ""}</span>`)}
+    <div class="seedlines-frame"><div class="seedlines">${lines.map(([k, ts]) => htl.html`<div class="seedline"><span class="n">${k}</span><div class="tms">${ts.map(d => htl.html`<span class="tm">${logo(d.id, 19)}<button type="button" class="tc-n" onclick=${() => goToTeam(d.id)}>${d.team}${proj.autoIds.has(d.id) ? "*" : ""}${d.playin ? "†" : ""}</button>${d.seed ? htl.html`<span class="note">(${d.seed})</span>` : ""}</span>`)}</div></div>`)}</div></div></section>`
 }
 bracketOdds = {
   if (!hasOdds) return htl.html`<p class="note">${(snap.n_games ?? 0) > 0 ? "This snapshot has no season simulation." : "No odds before the first games."}</p>`
@@ -1213,7 +1229,6 @@ rvpBody = {
   const xd = d3.extent(d1, d => d.pw), yd = d3.extent(d1, d => d.wab)
   const x = d3.scaleLinear([xd[0] - 2, xd[1] + 5.5], [m.l, PW - m.r])
   const y = d3.scaleLinear([yd[0] - 0.5, Math.max(yd[1] + 0.9, 1)], [PH - m.b, m.t])
-  const feat = rvpHeadline.id ? hi.filter(d => d.id === rvpHeadline.id) : []
   const labs = placeLabels(lab0, x, y, hi, [[m.l, y(0) - 24, m.l + 245, y(0) + 4], [m.l, y(0) - 7, PW - m.r, y(0) + 7]], rvpHeadline.id, inField)
   const plot = Plot.plot({
     width: PW, height: PH, marginLeft: m.l, marginRight: m.r, marginTop: m.t, marginBottom: m.b,
@@ -1225,7 +1240,6 @@ rvpBody = {
       Plot.text([[x.domain()[0], 0]], { dx: 6, dy: -8, textAnchor: "start", text: () => W < 600 ? "Bubble: last team in" : "Bubble: the last team into the field", fill: "var(--res-t)", fontSize: 12, stroke: "var(--paper)", strokeWidth: 6, paintOrder: "stroke" }),
       Plot.dot(d1.filter(d => !on(d)), { x: "pw", y: "wab", r: 3, fill: d => grpOf(d) === "Mid" ? "none" : `var(${GRPVAR[grpOf(d)]})`, stroke: d => grpOf(d) === "Mid" ? "var(--g-group)" : "var(--paper)", strokeWidth: 1, fillOpacity: 0.12, strokeOpacity: 0.22 }),
       Plot.dot(hi, { x: "pw", y: "wab", r: d => inField.has(d.id) ? (W < 600 ? 5.2 : 5.8) : 3.2, fill: d => grpOf(d) === "Mid" ? "none" : `var(${GRPVAR[grpOf(d)]})`, fillOpacity: d => inField.has(d.id) ? 0.68 : 0.45, stroke: d => grpOf(d) === "Mid" ? (inField.has(d.id) ? "var(--navy)" : "var(--g-group)") : "var(--paper)", strokeOpacity: d => grpOf(d) === "Mid" ? (inField.has(d.id) ? 0.78 : 0.62) : 0.85, strokeWidth: d => grpOf(d) === "Mid" && inField.has(d.id) ? 1.8 : inField.has(d.id) ? 1.25 : 1.05 }),
-      ...(feat.length ? [Plot.dot(feat, { x: "pw", y: "wab", r: 9.5, fill: "none", stroke: "var(--navy)", strokeWidth: 2, strokeDasharray: "3,2" })] : []),
       ...labelMarks(labs, { text: "team", fontSize: 12.5, fontWeight: 600, fill: "var(--ink)", stroke: "var(--paper)", strokeWidth: 3, paintOrder: "stroke" }),
       Plot.tip(d1, Plot.pointer({ x: "pw", y: "wab", title: d => `${d.team} (${d.wins}–${d.losses})\n${d.conf}\nResume #${d.rrk} · WAB ${fmtSigned(d.wab, 2)}\nPower #${d.prk} · ${fmtSigned(d.pw)} pts/100${d.tv == null ? "" : `\nTorvik #${d.tv_rk} · ${fmtSigned(d.tv)} pts/100${d.tv_rrk ? ` (Torvik WAB #${d.tv_rrk})` : ""}`}` }))
     ]
@@ -1242,7 +1256,7 @@ rvpBody = {
     ${confs.map(r => htl.html`<tr class=${rvpConf === "conf:" + r.conf ? "sel" : ""}><td><button type="button" class="tc-n" onclick=${() => pick(rvpConf === "conf:" + r.conf ? "all" : "conf:" + r.conf)}>${r.conf}</button><div class="note">Best: ${r.best.team} #${r.best.rrk}</div></td>
       <td class="n">${fmtSigned(r.pw)}</td><td class="n">${fmtSigned(r.wab, 2)}</td><td class="n">${hasOdds ? r.bids.toFixed(1) : "–"}</td>${hasTv ? htl.html`<td class="n muted">${r.tv == null ? "–" : fmtSigned(r.tv)}</td>` : ""}</tr>`)}</tbody></table></div>
     ${allConfs.length > 10 ? htl.html`<div class="rk-more" style="padding-top:10px"><button type="button" class="btn" onclick=${() => { mutable showAllConfs = !showAllConfs }}>${showAllConfs ? "Show top 10" : `Show all ${allConfs.length} conferences`}</button></div>` : ""}
-    <p class="note" style="margin:6px 0 0">Conference averages; bids = expected NCAA bids. ${side ? "Click" : "Tap"} a row to highlight.</p></aside>`
+    </aside>`
   const legend = htl.html`<span class="key" style="font-size:12.5px;gap:4px 12px;margin-bottom:6px">
     <span><span class="dot" style="background:var(--g-power)"></span>${grpName("Power")}</span>
     <span><span class="dot" style="background:var(--paper);border:1.8px solid var(--g-group);box-sizing:border-box"></span>${grpName("Mid")}</span>
@@ -1334,10 +1348,11 @@ pollsBody = {
     return htl.html`<section class=${k === pickKey ? "mob-on" : ""} style="border-top:3px double var(--navy);padding-top:10px">${head}
       <div class="poll-subhead"><span class="poll-subhead-l"><span>#</span><span>Team</span></span><span>${hasResume ? "Resume" : ""}</span></div>
       <div>${rows.map(d => {
-      const far = hasResume && Math.abs(d.rrk - d[k]) >= 10
+      // POLL_GAP+ spots apart: green when the poll ranks the team below its resume (underrated), red when above (overrated)
+      const gapCls = !hasResume || Math.abs(d.rrk - d[k]) < POLL_GAP ? "r" : d[k] > d.rrk ? "r under" : "r over"
       const rkStr = (rkCnt.get(d[k]) ?? 1) > 1 ? `T${d[k]}` : String(d[k])
       return htl.html`<div class="poll-row"><span style="text-align:right;font-weight:700">${rkStr}</span>${logo(d.id, 22)}<span class="nm">${teamLink(d)}<span class="rec-in">${d.wins ?? 0}–${d.losses ?? 0}</span><span class="rec">${rec(d)}</span></span>
-        <span class=${far ? "r far" : "r"}>${hasResume ? `#${d.rrk}` : ""}</span></div>` })}</div></section>`
+        <span class=${gapCls}>${hasResume ? `#${d.rrk}` : ""}</span></div>` })}</div></section>`
   }
   const setDepth = n => { const v = viewof pollDepth; v.value = n; v.dispatchEvent(new Event("input", { bubbles: true })) }
   const notAP = hasResume && d1.some(d => d.ap != null) ? byRes.slice(0, 25).filter(d => d.ap == null) : []
