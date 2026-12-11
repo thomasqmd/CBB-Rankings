@@ -20,12 +20,21 @@ SIM_DRAWS <- 4000      # posterior draws used for WAB and the season simulation:
 
 team_eligible <- function(teams) if (is.null(teams$eligible)) rep(TRUE, nrow(teams)) else teams$eligible %in% TRUE
 
+# A season's conference-tournament games: tournament games between two members of one conference,
+# February to April. A November event's game between two members (Kansas and Houston at the
+# Maui Invitational) is not one; it would start that conference's tournament and eliminate the loser.
+conf_tourney_games <- function(g) {
+  mon <- if (is.null(g$game_date)) rep(NA_integer_, nrow(g)) else as.integer(format(as.Date(g$game_date), "%m"))
+  g[g$game_type %in% "TRNMNT" & g$season_type %in% "regular" & !is.na(g$home_conf) & g$home_conf %in% g$away_conf &
+      g$home_conf == g$away_conf & (mon %in% 2:4 | is.na(mon)), ]
+}
+
 # Conference-tournament sizes from a season's games (teams that played in it; 0 = the conference
 # played no tournament that season, as the Ivy League before 2016-17)
 tourney_sizes <- function(games) {
   if (is.null(games)) return(NULL)
   d1 <- games[games$division %in% "d1" & games$played, ]
-  t <- d1[d1$game_type %in% "TRNMNT" & d1$season_type %in% "regular" & d1$home_conf %in% d1$away_conf & d1$home_conf == d1$away_conf, ]
+  t <- conf_tourney_games(d1)
   long <- unique(rbind(data.frame(conf = t$home_conf, team_id = t$home_id), data.frame(conf = t$away_conf, team_id = t$away_id)))
   confs <- unique(stats::na.omit(c(d1$home_conf, d1$away_conf)))
   data.frame(conf = confs, size = vapply(confs, \(cf) sum(long$conf == cf), integer(1)))
@@ -77,8 +86,7 @@ season_sim <- function(r, par, inp, champs = NULL, tourney = NULL) {
   score <- ifelse(N > 0, W / pmax(N, 1), 0.5) + 1e-6 * r
 
   done <- if (is.null(champs)) integer() else champs$team_id[champs$game_date < inp$snap_date]
-  tg <- inp$games[inp$games$game_type %in% "TRNMNT" & inp$games$season_type %in% "regular" &
-                    inp$games$home_conf %in% inp$games$away_conf & inp$games$home_conf == inp$games$away_conf, ]
+  tg <- conf_tourney_games(inp$games)
   lost <- c(tg$away_id[tg$home_score > tg$away_score], tg$home_id[tg$away_score > tg$home_score])
   auto <- matrix(FALSE, nd, nt)
   reg <- matrix(FALSE, nd, nt)          # regular-season title (best conference record, any team)

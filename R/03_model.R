@@ -77,8 +77,10 @@ prepare_input <- function(games, snap_date, teams, prev = NULL, cfg = model_conf
   sched <- intersect(c("game_id", "game_date", "home_id", "away_id", "home", "away", "home_conf", "away_conf", "neutral", "site",
                        "season_type", "game_type", "tournament"), names(games))
   upcoming <- if (is.null(next_date)) games[0, sched] else games[games$game_date >= snap_date & games$game_date < next_date, sched]
-  # the rest of the regular season (not conference tournaments, which the resume simulates)
-  remaining <- games[games$game_date >= snap_date & games$season_type %in% "regular" & !(games$game_type %in% "TRNMNT"), sched]
+  # the rest of the regular season, November and December events included (not conference
+  # tournaments, which the resume simulates)
+  remaining <- games[games$game_date >= snap_date & games$season_type %in% "regular" &
+                       !games$game_id %in% conf_tourney_games(games)$game_id, sched]
   if (isTRUE(cfg$use_nd) && is.null(nd_games)) message("use_nd = TRUE but no non-D1 games supplied; fitting D1 games only")
   nd <- if (isTRUE(cfg$use_nd) && !is.null(nd_games)) nd_games[played(nd_games) & nd_games$game_date < snap_date, ] else NULL
   if (!is.null(nd)) {

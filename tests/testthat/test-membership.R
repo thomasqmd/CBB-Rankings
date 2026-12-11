@@ -89,3 +89,16 @@ test_that("injury reports parse to one row per player", {
   expect_equal(x$return_date, as.Date("2026-11-20"))
   expect_equal(nrow(read_espn_injuries(character())), 0)
 })
+
+test_that("a November event's game between two conference members is not a conference-tournament game", {
+  g <- data.frame(game_id = 1:3, home_id = c(1L, 1L, 2L), away_id = c(2L, 3L, 3L), home_conf = "X", away_conf = "X",
+                  game_type = c("TRNMNT", "TRNMNT", NA), season_type = "regular",
+                  game_date = as.Date(c("2026-11-20", "2027-03-10", "2027-01-15")), home_score = 70, away_score = 60)
+  expect_equal(conf_tourney_games(g)$game_id, 2L)
+  teams <- data.frame(team_id = 1:3, team = LETTERS[1:3], conf = "X", eligible = TRUE)
+  inp <- list(teams = teams, games = g[1, ], snap_date = as.Date("2026-12-01"))
+  r <- matrix(c(0, 40, 0), nrow = 200, ncol = 3, byrow = TRUE)          # team 2 far better, lost in November
+  par <- data.frame(hca = rep(4, 200), sigma_game = rep(10, 200), nu = rep(20, 200))
+  sim <- season_sim(r, par, inp, tourney = data.frame(conf = "X", size = 3L))
+  expect_gt(mean(sim$auto[, 2]), 0.9)                                     # still alive for the March tournament
+})
