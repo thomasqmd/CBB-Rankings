@@ -167,7 +167,9 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
   bt <- need(backtest$games[backtest$games$season %in% seasons, ], "pred_total")
   sides <- dplyr::bind_rows(lapply(games[as.character(seasons)], function(g) {
     g <- need(g[g$division %in% "d1", ], "cbbd_status")
-    g$conf_game <- !is.na(g$home_conf) & g$home_conf == g$away_conf
+    # conference regular-season games: a November event's game between two members, or a conference
+    # tournament game, is not one (conf_regular())
+    g$conf_game <- !is.na(g$home_conf) & g$home_conf == g$away_conf & !(g$game_type %in% "TRNMNT")
     b <- bt[match(paste(g$season, g$game_id), paste(bt$season, bt$game_id)), ]
     bk <- if (is.null(book)) data.frame(spread_open = rep(NA_real_, nrow(g))) else book[match(g$game_id, book$game_id), ]
     for (k in c("spread_close", "home_price_open", "away_price_open", "home_price_close", "away_price_close")) if (is.null(bk[[k]])) bk[[k]] <- NA_real_

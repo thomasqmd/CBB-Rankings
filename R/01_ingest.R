@@ -407,7 +407,7 @@ cbbd_polls <- function(season, games, ids) {
 # ---- Conference champions -----------------------------------------------------------
 
 # Conference tournament champions: the winner of each conference's tournament final (CBBD game
-# notes "... - Final" / "... Championship"). A conference with no final on record (Ivy before
+# notes "... - Final" / "... Championship", February to April). A conference with no final on record (Ivy before
 # 2016-17, the tournaments cancelled in 2020) has no row; its automatic bid falls back to the
 # standings leader (wab_draws()). games: the season's games table (game_id, home_id, away_id).
 cbbd_champions <- function(season, games) {
@@ -426,7 +426,10 @@ cbbd_champions <- function(season, games) {
                   game_date = as.Date(substr(chr(\(x) x$startDate), 1, 10)))
   n <- tolower(x$notes)
   final <- grepl("(championship|final|title)( game)?$", n) & !grepl("semi|quarter|consolation|third|3rd", n)
-  x <- x[x$type %in% "TRNMNT" & x$st %in% "regular" & (x$conf_game | x$hc %in% x$ac) & final %in% TRUE & x$played, ]
+  # played in February to April: a November event's final (the Maui Invitational) is not a
+  # conference tournament
+  x <- x[x$type %in% "TRNMNT" & x$st %in% "regular" & (x$conf_game | x$hc %in% x$ac) & final %in% TRUE & x$played &
+           as.integer(format(x$game_date, "%m")) %in% 2:4, ]
   if (!nrow(x)) return(empty)
   m <- merge(x, games[, c("game_id", "home_id", "away_id")], by = "game_id")
   # the winner by team, not by side (CBBD's home team is not always ESPN's)
