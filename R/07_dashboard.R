@@ -142,7 +142,7 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
   # unplayed games from the latest snapshot of the season
   bt <- need(backtest$games[backtest$games$season %in% seasons, ], "pred_total")
   sides <- dplyr::bind_rows(lapply(games[as.character(seasons)], function(g) {
-    g <- need(g[g$division %in% "d1", ], c("home_missing", "away_missing", "cbbd_status"))
+    g <- need(g[g$division %in% "d1", ], "cbbd_status")
     g$conf_game <- !is.na(g$home_conf) & g$home_conf == g$away_conf
     b <- bt[match(paste(g$season, g$game_id), paste(bt$season, bt$game_id)), ]
     latest <- max(rt$snap_date[rt$season == g$season[1]])
@@ -176,7 +176,6 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
                  line = round(-sg * g$spread, 1), ou = g$total_line,
                  fut_margin = ifelse(played, NA, round(sg * fut_m, 1)), fut_wp = ifelse(played, NA, round(if (home) fut_wp else 1 - fut_wp, 3)),
                  fut_total = ifelse(played, NA, round(fut_t, 1)),
-                 missing = round(if (home) g$home_missing else g$away_missing, 2),
                  wab_game = ifelse(played, round(((g$home_score - g$away_score) * sg > 0) - pb(if (home) g$away_id else g$home_id, sg * game_site(g)), 2), NA))
     }
     rbind(one(TRUE), one(FALSE))
