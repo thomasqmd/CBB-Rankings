@@ -548,10 +548,10 @@ rankingsTable = {
     return htl.html`<div class="rk-row" role="row">
       <div class="s1 rk-num" role="cell">${now ?? "–"}</div>
       <div class="s2" role="cell">${moved ? move(now, before) : ""}</div>
-      <div class="s3" role="cell">${logo(d.id, 26)}<span class="tc-t">${teamLink(d)}<span class="tc-s">${shortConf(d.conf)}${d.elig ? "" : " · inelig."}${mvEl}</span></span></div>
+      <div class="s3" role="cell">${logo(d.id, 26)}<span class="tc-t">${teamLink(d)}<span class="tc-s">${shortConf(d.conf)}${d.elig ? "" : " · Inelig."}${mvEl}</span></span></div>
       <div class="c r" role="cell">${d.wins ?? 0}–${d.losses ?? 0}</div>
       <div class=${`c r gsep res-t${isB("resume")}`} role="cell" title=${wabTip}>${hasResume ? fmtSigned(d.wab, 2) : "–"}</div>
-      <div class="c r" role="cell" title=${d.p_auto != null ? `Auto bid ${fmtPct(d.p_auto)} · at-large ${fmtPct(d.p_al)}` : ""}>${hasOdds ? fmtPct(d.p_field) : "–"}</div>
+      <div class="c r" role="cell" title=${d.p_auto != null ? `Auto bid ${fmtPct(d.p_auto)} · At-large ${fmtPct(d.p_al)}` : ""}>${hasOdds ? fmtPct(d.p_field) : "–"}</div>
       <div class=${`c r gsep pow-t${isB("power")}`} role="cell" title=${powTip}>${fmtSigned(d.pw)}</div>
       <div class="c r mob-hide" role="cell" title=${rkTip}>${showPowRk ? d.prk : (d.rrk ?? "–")}</div>
       <div class=${`c r mob-hide${isB("off")}`} role="cell" title=${d.off == null ? "" : `${d.off.toFixed(1)} pts/100 scored`}>${d.off_rk ?? "–"}</div>
@@ -732,7 +732,7 @@ teamBody = {
     ]
   })
   const q = [1, 2, 3, 4].map(k => [tRow[`q${k}w`], tRow[`q${k}l`]])
-  const sheet = q.every(([w]) => w == null) ? "" : htl.html`<div style="padding-top:14px;margin-top:12px;border-top:1px solid var(--rule)">${eyebrow("Team sheet · quadrants", "var(--ink-3)")}
+  const sheet = q.every(([w]) => w == null) ? "" : htl.html`<div style="padding-top:14px;margin-top:12px;border-top:1px solid var(--rule)">${eyebrow("Team sheet · Quadrants", "var(--ink-3)")}
     <table class="t qtbl" style="margin-top:6px"><thead><tr>${[1, 2, 3, 4].map(k => htl.html`<th>Q${k}</th>`)}</tr></thead>
     <tbody><tr>${q.map(([w, l]) => htl.html`<td class="q">${w}–${l}</td>`)}</tr></tbody></table>
     <div class="outlook cols-4">${kv("SOR", tRow.sor_rk ? `#${tRow.sor_rk}` : "–")}${kv("Luck", tRow.luck == null ? "–" : fmtSigned(tRow.luck, 1))}${kv("Colley", tRow.colley_rk ? `#${tRow.colley_rk}` : "–")}${kv("SOS", tRow.sos_rk ? `#${tRow.sos_rk}` : "–")}</div>
@@ -745,7 +745,7 @@ teamBody = {
     const mm = played ? g.pre_margin : g.fut_margin, wp = played ? g.pre_wp : g.fut_wp
     return htl.html`<tr>
       <td class="muted" style="white-space:nowrap">${dayFmt(g.date).replace(/^\w+, /, "")}</td>
-      <td>${teamCell(o, `${g.venue === "A" ? "Away" : g.venue === "N" ? "Neutral" : "Home"}${o.prk ? ` (${o.rrk ?? "–"}/${o.prk})` : " · non-D1"}${g.tourn ? ` · ${g.tourn}` : ""}`, 26)}</td>
+      <td>${teamCell(o, `${g.venue === "A" ? "Away" : g.venue === "N" ? "Neutral" : "Home"}${o.prk ? ` (${o.rrk ?? "–"}/${o.prk})` : " · Non-D1"}${g.tourn ? ` · ${g.tourn}` : ""}`, 26)}</td>
       <td style="white-space:nowrap">${played ? htl.html`<strong class=${win ? "up" : "down"}>${win ? "W" : "L"} ${g.pts}–${g.opp_pts}${g.ot ? " OT" : ""}</strong>` : htl.html`<span class="hide-xs muted">–</span><span class="show-xs-inline muted">${g.status ? g.status[0].toUpperCase() + g.status.slice(1) : wp != null ? `${fmtPct(wp)} win` : "–"}</span>`}</td>
       <td class="n">${mm == null ? "–" : fmtSigned(-mm)}</td>
       <td class="n muted hide-sm">${g.line == null ? "–" : fmtSigned(-g.line)}</td>
@@ -757,7 +757,7 @@ teamBody = {
   const left = !showAllUp && leftAll.length > 5 ? leftAll.slice(0, 5) : leftAll
   return htl.html`<div class="team-grid">
     <aside>
-      <div>${eyebrow(`Ratings · percentiles of ${n} D1`, "var(--ink-3)")}
+      <div>${eyebrow(`Ratings · Percentiles of ${n} D1`, "var(--ink-3)")}
         <div class="ratings-list">
         ${hasResume ? rating("Resume", `${fmtSigned(tRow.wab, 2)} WAB`, tRow.rrk, "var(--res)", mvTxt(tRow.rrk, pm?.rrk) || "wins above bubble") : ""}
         ${rating("Power", `${fmtSigned(tRow.pw)} pts/100`, tRow.prk, "var(--pow)", mvTxt(tRow.prk, pm?.prk) || "vs. avg D1")}
@@ -848,7 +848,7 @@ resumeBody = {
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Opponent <span style="font-weight:400">(power)</span></th><th>Result</th><th class="n res-t">Resume ±</th></tr></thead>
       <tbody>${gs.length ? gs.map(g => {
         const o = byId.get(g.opp_id) ?? { id: g.opp_id, team: g.opp }
-        return htl.html`<tr><td class="muted" style="white-space:nowrap">${dayFmt(g.date).replace(/^\w+, /, "")}</td><td>${teamCell(o, `${g.venue === "A" ? "Away" : g.venue === "N" ? "Neutral" : "Home"}${o.prk ? ` · #${o.prk}` : " · non-D1"}`, 24)}</td>
+        return htl.html`<tr><td class="muted" style="white-space:nowrap">${dayFmt(g.date).replace(/^\w+, /, "")}</td><td>${teamCell(o, `${g.venue === "A" ? "Away" : g.venue === "N" ? "Neutral" : "Home"}${o.prk ? ` · #${o.prk}` : " · Non-D1"}`, 24)}</td>
           <td style="white-space:nowrap"><strong class=${g.result === "W" ? "up" : "down"}>${g.result} ${g.pts}–${g.opp_pts}${g.ot ? " OT" : ""}</strong></td>
           <td class="n"><strong style=${{ color: Number(g.wab_game.toFixed(2)) === 0 ? "var(--ink-3)" : g.wab_game > 0 ? "var(--res-t)" : "var(--down)" }}>${fmtSigned(g.wab_game, 2)}</strong></td></tr>` })
         : htl.html`<tr><td colspan="4" class="muted">No games yet</td></tr>`}</tbody></table></div></section>`
@@ -857,7 +857,7 @@ resumeBody = {
     <section class="faceoff wide">${mSide(a, "a")}
       <div class="verdict">${eyebrow("Resume", "var(--res-t)")}
         <span class="disp">${lead.team} by ${(lead.wab - trail.wab).toFixed(2)}</span>
-        <span style="font-size:14.5px;color:var(--ink-2)">WAB gap · wins above bubble on the same schedule</span>
+        <span style="font-size:14.5px;color:var(--ink-2)">WAB gap · Wins above bubble on the same schedule</span>
       </div>${mSide(b, "b")}</section>
     <section class="tape narrow">${tape}</section>
     <div style="display:flex;flex-direction:column;gap:12px"><div class="ctl seg">${sortCtl}</div>
@@ -888,7 +888,7 @@ powerBody = {
   const chart = Plot.plot({
     width: chartW, height: sideMu ? 350 : 270, marginLeft: 24, marginRight: 24, marginTop: 28, marginBottom: 46,
     style: { background: "transparent", fontSize: "13px" },
-    x: { label: `← ${a.team} wins · margin (pts) · ${b.team} wins →`, labelAnchor: "center", labelOffset: 40, domain: [-lim, lim], tickFormat: d => d === 0 ? "0" : String(Math.abs(d)) },
+    x: { label: `← ${a.team} wins · Margin (pts) · ${b.team} wins →`, labelAnchor: "center", labelOffset: 40, domain: [-lim, lim], tickFormat: d => d === 0 ? "0" : String(Math.abs(d)) },
     y: { axis: null, domain: [0, ymax * 1.18] },
     marks: [
       Plot.areaY(xs.filter(d => d.x <= 0), { x: "x", y: "y", fill: "var(--team-a)", fillOpacity: 0.24 }),
