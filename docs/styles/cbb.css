@@ -772,3 +772,6 @@ table.t.qtbl td.q { text-align: center; font-weight: 700; color: var(--ink); }
   .ph { display: block; }
   .ph-sep { display: none; }
 }
+
+/* notes and captions break evenly, never leaving a word or a "%" alone on the last line */
+.note, .lead-p, .rk-foot, .kv .s { text-wrap: pretty; }
