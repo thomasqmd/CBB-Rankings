@@ -842,3 +842,4 @@ table.t.adv-tbl td.heat { font-family: var(--mono); font-size: 12.5px; text-alig
 /* the game a bracket click came from */
 .gcard.flash { background: rgba(var(--shade), .09); box-shadow: inset 3px 0 0 var(--link); }
 .gcard { transition: background .6s, box-shadow .6s; }
+.champ .ch-in { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }

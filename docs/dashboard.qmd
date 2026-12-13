@@ -1371,7 +1371,7 @@ bRegion = (C, r, x0, top, colw, cg, H, mode, mirror = false) => {
   }
   return { els: out, y: cen.get("4|0") }
 }
-bChamp = C => { const rs = C.result("T|0"); return rs ? htl.html`${logo(rs.w, 16)}<span>${bName(C, rs.w)}</span>` : "" }
+bChamp = C => { const rs = C.result("T|0"); return rs ? htl.html`<span class="ch-in">${logo(rs.w, 18)}<span>${bName(C, rs.w)}</span></span>` : "" }
 bFirstFour = (C, mode = "abbr", w = 150) => C.B.ff.length ? htl.html`<div class="brk-ff"><div class="rl" style="position:static">${snap.field === 76 ? "Opening Round" : "First Four"}</div>
   <div class="brk-ff-row">${C.B.ff.map((f, j) => htl.html`<div class="brk-ff-g" style=${{ width: w + "px" }}><div class="lbl">${f.region}, ${f.seed} seeds</div><div class="bx" style=${{ height: BGH + "px" }}>${bBox(C, `F|${j}`, 0, 0, w, mode)}</div></div>`)}</div></div>` : ""
 // the whole bracket for wide screens: two regions a side, the Final Four in the middle
