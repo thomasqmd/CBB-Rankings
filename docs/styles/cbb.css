@@ -775,3 +775,70 @@ table.t.qtbl td.q { text-align: center; font-weight: 700; color: var(--ink); }
 
 /* notes and captions break evenly, never leaving a word or a "%" alone on the last line */
 .note, .lead-p, .rk-foot, .kv .s { text-wrap: pretty; }
+
+/* ---- NCAA bracket ---------------------------------------------------------- */
+:root { --tbd: #f1f0eb; --futln: #b4b2a8; --path: var(--navy); --out: #8a887e; --heat: 53, 103, 156; --on-heat: #ffffff; }
+:root[data-theme="dark"] { --tbd: #181c22; --futln: #46505b; --out: #7d8691; --heat: 111, 159, 211; --on-heat: #14181d; }
+.bview { margin: 4px 0 18px; }
+.brk-scroll { overflow-x: auto; padding-bottom: 8px; }
+.bx { position: relative; }
+.gm { position: absolute; display: block; height: 46px; padding: 0; margin: 0; font: inherit; text-align: left; color: inherit; box-sizing: border-box; background: var(--card); border: 1px solid var(--rule-2); border-radius: 2px; overflow: hidden; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+button.gm:hover { border-color: var(--navy); box-shadow: 0 2px 8px rgba(var(--shade), .16); }
+button.gm:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.gm.tbd { background: var(--tbd); cursor: default; }
+.gm.title { border: 2px solid var(--navy); height: 48px; }
+.gm .tr { display: flex; align-items: center; gap: 5px; padding: 0 6px; height: 22px; font-size: 13px; border-bottom: 1px solid var(--rule); box-sizing: border-box; }
+.gm .tr:last-child { border-bottom: 0; }
+.gm .tr .sd { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); width: 14px; text-align: right; flex: none; }
+.gm .tr .logo, .gm .tr .logo-none { flex: none; }
+.gm .tr .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.gm .tr .v { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); flex: none; }
+.gm .tr.w .v { color: var(--ink); font-weight: 500; }
+.gm .tr.l .nm, .gm .tr.l .v, .gm .tr.l .sd { color: var(--out); font-weight: 400; }
+.gm .tr.l .logo { opacity: .5; }
+.gm .tr.maybe .nm { font-weight: 400; font-style: italic; color: var(--ink-3); }
+.gm .tr.rt { flex-direction: row-reverse; text-align: right; }
+.gm .tr.rt .sd { text-align: left; }
+.ln { position: absolute; pointer-events: none; box-sizing: border-box; }
+.ln.h { height: 0; } .ln.v { width: 0; }
+.ln.done.h { border-top: 1.5px solid var(--path); } .ln.done.v { border-left: 1.5px solid var(--path); }
+.ln.fut.h { border-top: 1.5px solid var(--futln); } .ln.fut.v { border-left: 1.5px solid var(--futln); }
+.bx .rl, .brk-ff .rl { position: absolute; font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--navy); }
+.bx .lbl, .brk-ff .lbl, .pg-heads .lbl { position: absolute; font: 500 10.5px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); text-align: center; }
+.champ { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.champ .cslot { width: 100%; height: 34px; border: 1px solid var(--rule-2); background: var(--tbd); border-radius: 2px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; color: var(--ink); font-size: 14px; }
+.champ .cslot.set { border: 2px solid var(--navy); background: var(--card); }
+.brk-ff { margin: 0 0 22px; }
+.brk-ff-row { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 8px; }
+.brk-ff-g .lbl { position: static; display: block; text-align: left; margin-bottom: 4px; }
+.brk-ff-g .bx { position: relative; }
+.brk-phone .rtabs { display: flex; gap: 16px; margin: 0 0 14px; border-bottom: 1px solid var(--rule-2); overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: 14px; font-weight: 600; }
+.brk-phone .rtabs button { font: inherit; color: var(--ink-2); background: none; border: 0; border-radius: 0; border-bottom: 2.5px solid transparent; margin-bottom: -1px; padding: 10px 0; cursor: pointer; flex: none; transition: color .12s; }
+.brk-phone .rtabs button.on { color: var(--navy); border-bottom-color: var(--navy); }
+.brk-phone { min-width: 0; max-width: 100%; overflow: hidden; }
+.swipe { position: relative; display: flex; align-items: flex-start; gap: 32px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.swipe .pgx { flex: none; scroll-snap-align: start; }
+.pg-heads { display: flex; gap: 18px; margin: 0 0 6px; }
+.pg-heads .lbl { position: static; flex: 1; text-align: left; }
+.brk-phone .gm .tr { font-size: 13.5px; gap: 6px; padding: 0 7px; }
+table.t.adv-tbl td.heat { font-family: var(--mono); font-size: 12.5px; text-align: center; border-left: 2px solid var(--paper); }
+.brk-desk .gm .tr { gap: 4px; padding: 0 5px; font-size: 12.5px; }
+.brk-desk .gm .tr .logo, .brk-desk .gm .tr .logo-none { width: 13px; height: 13px; }
+.brk-desk .gm .tr .sd { width: 13px; }
+.brk-desk .gm .tr .v { font-size: 11px; }
+@media (max-width: 520px) {
+  /* field, auto and at-large fit the first screen; WAB and projected WAB are a swipe away */
+  table.t.odds-tbl { width: max-content; min-width: 100%; }
+  table.t.odds-tbl th, table.t.odds-tbl td { padding: 0 5px; white-space: nowrap; }
+  table.t.odds-tbl th { padding-top: 8px; padding-bottom: 8px; }
+  table.t.odds-tbl th.n, table.t.odds-tbl td.n { width: 36px; padding: 0 3px; font-size: 12.5px; }
+  table.t.odds-tbl th.n { padding-top: 8px; padding-bottom: 8px; font-size: 12px; }
+  table.t.odds-tbl td.col-bar, table.t.odds-tbl th.col-bar { padding-left: 3px; }
+  table.t.odds-tbl td:first-child .tc-t { max-width: 128px; }
+  table.t.odds-tbl td:first-child .tc-n, table.t.odds-tbl td:first-child .tc-s { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.t.odds-tbl tr:not(.grp) > :first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: 1px 0 0 var(--rule); }
+  table.t.odds-tbl tr.grp .grp-in { position: sticky; left: 5px; display: inline-block; }
+}
+/* the game a bracket click came from */
+.gcard.flash { background: rgba(var(--shade), .09); box-shadow: inset 3px 0 0 var(--link); }
+.gcard { transition: background .6s, box-shadow .6s; }

@@ -220,21 +220,23 @@ htl.html`<div>${gamesBody}</div>`
 ::::: {.tab .tab-bracketology}
 :::: {.wrap}
 ```{ojs}
-htl.html`<section class="lede"><h1 class="disp">${bracketHeadline}</h1></section>`
+htl.html`<section class="lede"><h1 class="disp">${afterSel && bracketStage ? bracketStage.head : bracketHeadline}</h1></section>`
 ```
 ```{ojs}
-htl.html`<div>${bracketTiles}</div>`
+afterSel && bracketStage ? (bracketStage.lead ? htl.html`<p class="lead-p" style="margin-top:-12px;max-width:none">${bracketStage.lead}</p>` : htl.html`<div></div>`) : htl.html`<div>${bracketTiles}</div>`
 ```
+::: {.seg .full-mob .bview}
 ```{ojs}
-htl.html`<div>${bracketBubble}</div>`
+viewof bView = Inputs.radio(["Seeds", "Odds", "Bracket"], { value: afterSel && bracketCalc && bracketCalc.done >= 0 ? "Bracket" : "Seeds" })
 ```
+:::
 ```{ojs}
-htl.html`<div>${bracketSeeds}</div>`
+bView === "Seeds" ? (afterSel && bracketCalc ? htl.html`<div>${bracketSeedsAfter}</div>` : htl.html`<div>${bracketBubble}${bracketSeeds}</div>`)
+  : bView === "Bracket" ? (bracketCalc ? (narrow ? bPhone(bracketCalc) : bDesktop(bracketCalc)) : htl.html`<p class="note">The bracket starts once the season simulation has a projected field.</p>`)
+  : afterSel && bracketCalc ? htl.html`<div>${secH("Tournament odds", htl.html`<span class="note">Chance to reach each round, from results so far and win chances for the rest</span>`)}${bracketAdvance}</div>`
+  : htl.html`<div class="sec-h" style="margin:0"><h2 class="disp">NCAA tournament odds</h2><span class="note">Simulated rest of season · ${snap.field}-team field</span></div>`
 ```
-```{ojs}
-htl.html`<div class="sec-h" style="margin:0"><h2 class="disp">NCAA tournament odds</h2><span class="note">Simulated rest of season · ${snap.field}-team field</span></div>`
-```
-::: {.toolbar .mob-grid-2 .spread style="border-top:0;padding-top:0"}
+::: {.toolbar .mob-grid-2 .spread .odds-tools style="border-top:0;padding-top:0"}
 ```{ojs}
 viewof oddsConf = Inputs.select(confKeys(d1), { label: "Conference", format: confFmt })
 ```
@@ -245,7 +247,12 @@ viewof oddsShow = Inputs.radio(["Contenders", "All"], { label: "Show", value: "C
 :::
 :::
 ```{ojs}
-htl.html`<div>${bracketOdds}</div>`
+bView === "Odds" && !(afterSel && bracketCalc) ? htl.html`<div>${bracketOdds}</div>` : htl.html`<div></div>`
+```
+```{ojs}
+//| output: false
+{ const el = document.querySelector(".odds-tools"); if (el) el.style.display = bView === "Odds" && !(afterSel && bracketCalc) ? "" : "none" }
+narrow = Generators.observe(notify => { const m = matchMedia("(max-width: 820px)"); const f = () => notify(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f) })
 ```
 ::::
 :::::
@@ -485,7 +492,10 @@ proj = {
   const confs = d3.groups(d1.filter(d => d.elig && !/Indep/.test(d.conf)), d => d.conf)
   const autos = confs.map(([c, t]) => t.reduce((a, b) => (b.p_auto ?? 0) > (a.p_auto ?? 0) ? b : a))
   const autoIds = new Set(autos.map(d => d.id))
-  const cand = d1.filter(d => d.elig && !autoIds.has(d.id)).sort((a, b) => (b.p_al ?? 0) - (a.p_al ?? 0) || (b.proj_wab ?? -99) - (a.proj_wab ?? -99))
+  // rank at-large candidates by their at-large chance given they miss the automatic bid, so a likely
+  // conference champion with low raw at-large odds isn't pushed to the bubble
+  const alGivenNoAuto = d => (d.p_al ?? 0) / Math.max(1e-6, 1 - (d.p_auto ?? 0))
+  const cand = d1.filter(d => d.elig && !autoIds.has(d.id)).sort((a, b) => alGivenNoAuto(b) - alGivenNoAuto(a) || (b.proj_wab ?? -99) - (a.proj_wab ?? -99))
   const n = snap.field - autos.length
   const atl = cand.slice(0, n), out = cand.slice(n)
   const field = [...autos, ...atl].sort((a, b) => (b.proj_wab ?? -99) - (a.proj_wab ?? -99))
@@ -1030,7 +1040,7 @@ gamesBody = {
     const hw = g.pts > g.opp_pts, act = g.pts - g.opp_pts, mm = gm(g)
     const em = mm == null ? null : Math.abs(mm - act), ev = g.line == null ? null : Math.abs(g.line - act)
     const closer = em == null || ev == null ? null : em < ev ? "Model" : em > ev ? "Vegas" : "Tie"
-    return htl.html`<article class="gcard final">
+    return htl.html`<article class="gcard final" data-gid=${g.game_id}>
       <div class="top"><span class="note">${dayFmt(g.date)}${g.ot ? " · OT" : ""}${g.tourn ? " · " + g.tourn : ""}</span></div>
       ${nameRow(g.opp_id, g.opp, htl.html`<span class="pts">${g.opp_pts}</span>`, hw ? "lost" : "")}
       ${nameRow(g.id, g.team, htl.html`<span class="pts">${g.pts}</span>`, hw ? "" : "lost")}
@@ -1118,12 +1128,12 @@ bracketOdds = {
     const tot = allRows.filter(d => (d.p_field ?? 0) >= lo && (d.p_field ?? 0) < hi).length
     if (!ts.length) return []
     const showBar = lo < 0.95
-    return [htl.html`<tr class="grp"><td colspan=${colSpan}><span class="disp" style="font-size:21px">${t}</span> <span class="note">· ${tot} team${tot === 1 ? "" : "s"}</span></td></tr>`,
+    return [htl.html`<tr class="grp"><td colspan=${colSpan}><span class="grp-in"><span class="disp" style="font-size:21px">${t}</span> <span class="note">· ${tot} team${tot === 1 ? "" : "s"}</span></span></td></tr>`,
       ...ts.map(d => htl.html`<tr><td>${teamCell(d, `${d.conf} · ${d.wins}–${d.losses}`, 24)}</td>
         <td class="n col-bar">${showBar ? pbar(d.p_field, "var(--res)", 120) : htl.html`<strong style="color:var(--res-t)">${fmtPct(d.p_field)}</strong>`}</td>
         <td class="n gsep">${fmtPct(d.p_auto)}</td>
-        <td class="n hide-xs">${fmtPct(d.p_al)}</td>
-        <td class="n gsep hide-sm">${fmtSigned(d.wab, 2)}</td>
+        <td class="n">${fmtPct(d.p_al)}</td>
+        <td class="n gsep">${fmtSigned(d.wab, 2)}</td>
         <td class="n">${fmtSigned(d.proj_wab, 1)}</td>
         <td class="n gsep muted hide-sm">${d.rrk ?? "–"}</td>
         <td class="n muted hide-sm">${d.prk}</td>
@@ -1133,14 +1143,397 @@ bracketOdds = {
     <th>Team</th>
     <th class="n col-bar"><span class="th-long">In the field</span><span class="th-short">Field</span></th>
     <th class="n gsep"><span class="th-long">Auto bid</span><span class="th-short">Auto</span></th>
-    <th class="n hide-xs">At-large</th>
-    <th class="n gsep hide-sm">WAB now</th>
+    <th class="n">At-large</th>
+    <th class="n gsep"><span class="th-long">WAB now</span><span class="th-short">WAB</span></th>
     <th class="n"><span class="th-long">Proj. WAB</span><span class="th-short">Proj.</span></th>
     <th class="n gsep hide-sm">Res #</th>
     <th class="n hide-sm">Pwr #</th>
     ${hasTv ? htl.html`<th class="n hide-sm">Torvik #</th>` : ""}</tr></thead>
     <tbody>${body}</tbody></table></div>
     ${allRows.length > capN && oddsConf === "all" ? htl.html`<div class="rk-more"><button type="button" class="btn" onclick=${() => { mutable showAllOdds = !showAllOdds }}>${showAllOdds ? `Show top ${capN}` : `Show all ${allRows.length} teams`}</button></div>` : ""}</div>`
+}
+```
+
+```{ojs}
+//| output: false
+// ---- NCAA tournament bracket ----------------------------------------------------------
+// Before Selection Sunday the bracket is the projected field (seed list above, regions by S-curve);
+// from Selection Monday on it is the committee's field, with each game final once it was played
+// before the snapshot. Win chances use the snapshot's ratings at a neutral site, as in Matchup.
+afterSel = d1.some(d => d.seed != null)
+BPAIRS = [1, 8, 5, 4, 6, 3, 7, 2]
+bPos = s => BPAIRS.indexOf(Math.min(s, 17 - s))
+pwin = (a, b) => {
+  const A = byId.get(a), B = byId.get(b)
+  if (!A || !B) return 0.5
+  const poss = A.tempo != null && B.tempo != null ? A.tempo + B.tempo - snap.mu_p : snap.mu_p
+  const sd = Math.sqrt((snap.sigma_game / Math.sqrt(poss / 70)) ** 2 + (A.pw_sd ?? 0) ** 2 + (B.pw_sd ?? 0) ** 2)
+  return normCdf((A.pw - B.pw) / sd)
+}
+bTeam = (id, seed, region) => {
+  const t = TEAMS.get(id), r = byId.get(id)
+  const name = r?.team ?? t?.team ?? "TBD"
+  return { id, name, abbr: t?.abbr ?? name.slice(0, 4).toUpperCase(), short: t?.short ?? name, seed, region, ff: false, auto: false }
+}
+// the four regions in bracket order: [0] meets [1] and [2] meets [3] in the semifinals
+regionOrder = (regs, ones, semis) => {
+  if (semis.length) {
+    const a = semis[0], rest = regs.filter(r => !a.includes(r))
+    return [...a, ...rest]
+  }
+  const r = ones.map(d => d.region)
+  return r.length === 4 ? [r[0], r[3], r[1], r[2]] : regs
+}
+projSeeded = {
+  if (!hasOdds) return []
+  const byW = (a, b) => (b.proj_wab ?? -99) - (a.proj_wab ?? -99)
+  let seeded = proj.field.map((d, i) => ({ ...d, line: Math.min(16, Math.floor(i / 4) + 1) }))
+  if (PLAYIN) {
+    const nU = 2 * d3.sum(PLAYIN.auto, d => d[1])
+    const pAtl = proj.atl.slice(-nPlayAtl).sort(byW), pAuto = [...proj.autos].sort(byW).slice(-nU)
+    const pIds = new Set([...pAtl, ...pAuto].map(d => d.id)), games = new Map([...PLAYIN.atl, ...PLAYIN.auto])
+    const deal = (ts, spec) => { let i = 0; return spec.flatMap(([ln, g]) => ts.slice(i, i += 2 * g).map(d => ({ ...d, line: ln, playin: true }))) }
+    const slots = d3.range(1, 17).flatMap(ln => d3.range(4 - (games.get(ln) ?? 0)).map(() => ln))
+    seeded = [...proj.field.filter(d => !pIds.has(d.id)).map((d, i) => ({ ...d, line: slots[i] ?? 16 })), ...deal(pAtl, PLAYIN.atl), ...deal(pAuto, PLAYIN.auto)]
+  }
+  return seeded.sort((a, b) => a.line - b.line || (a.playin ?? false) - (b.playin ?? false) || byW(a, b))
+}
+bracketData = {
+  const T = new Map(), ff = [], r1 = new Map(), res = new Map()
+  if (afterSel) {
+    const rows = G.filter(d => d.s === season && d.tourn === "NCAA" && d.ncaa_round != null)
+    const games = d3.groups(rows, d => d.game_id).map(([gid, s]) => {
+      const a = s[0], b = s.find(x => x.id === a.opp_id)
+      return { gid, date: a.date, round: a.ncaa_round, region: a.ncaa_region, a: a.id, b: a.opp_id, sa: a.ncaa_seed, sb: b?.ncaa_seed,
+        pts: new Map([[a.id, a.pts], [a.opp_id, a.opp_pts]]), done: a.result != null && a.date < snap.date, w: a.result === "W" ? a.id : a.opp_id }
+    })
+    for (const g of games.filter(g => g.round <= 1))
+      for (const [id, s] of [[g.a, g.sa], [g.b, g.sb]]) if (id != null && !T.has(id)) T.set(id, bTeam(id, s, g.region))
+    for (const d of d1) if (d.seed != null && !T.has(d.id)) T.set(d.id, bTeam(d.id, d.seed, null))
+    for (const g of games.filter(g => g.round === 0).sort((x, y) => d3.ascending(x.date, y.date))) {
+      T.get(g.a).ff = T.get(g.b).ff = true
+      ff.push({ gid: g.gid, a: g.a, b: g.b, seed: g.sa, region: g.region, date: g.date, done: g.done, w: g.w, pts: g.pts })
+    }
+    const regs = [...new Set([...T.values()].map(t => t.region).filter(Boolean))]
+    const semis = games.filter(g => g.round === 5).map(g => [T.get(g.a)?.region, T.get(g.b)?.region])
+    const ones = [...T.values()].filter(t => t.seed === 1).sort((a, b) => (byId.get(a.id)?.rrk ?? 999) - (byId.get(b.id)?.rrk ?? 999))
+    const order = regionOrder(regs, ones, semis)
+    for (const r of order) BPAIRS.forEach((s, i) => r1.set(`${r}|${i}`, [s, 17 - s].map(sd => {
+      const f = ff.findIndex(x => x.region === r && x.seed === sd)
+      if (f >= 0) return ["f", f]
+      const t = [...T.values()].find(t => t.region === r && t.seed === sd && !t.ff)
+      return ["t", t?.id ?? null]
+    })))
+    for (const g of games.filter(g => g.round >= 1)) {
+      const node = g.round <= 4 ? `${g.region}|${g.round}|${bPos(g.sa) >> (g.round - 1)}`
+        : g.round === 5 ? `S|${order.slice(0, 2).includes(T.get(g.a)?.region) ? 0 : 1}` : "T|0"
+      res.set(node, g)
+    }
+    for (const d of d1) if (T.has(d.id)) T.get(d.id).auto = (d.p_auto ?? 0) >= 0.99
+    return { T, ff, r1, res, order, projected: false }
+  }
+  if (!projSeeded.length) return null
+  const snake = [[0, 1, 2, 3], [3, 2, 1, 0]], names = ["East", "West", "South", "Midwest"]
+  const lines = d3.groups(projSeeded, d => d.line)
+  const regSeed = new Map()
+  for (const [ln, ts] of lines) {
+    const slots = []
+    const pl = ts.filter(d => d.playin), solo = ts.filter(d => !d.playin)
+    for (const d of solo) slots.push(["t", d.id, [d]])
+    for (let i = 0; i < pl.length; i += 2) { ff.push({ a: pl[i].id, b: pl[i + 1].id, seed: ln, region: null, done: false }); slots.push(["f", ff.length - 1, pl.slice(i, i + 2)]) }
+    slots.forEach((s, j) => {
+      const r = names[snake[(ln - 1) % 2][j]]
+      regSeed.set(`${r}|${ln}`, [s[0], s[1]])
+      if (s[0] === "f") ff[s[1]].region = r
+      for (const d of s[2]) T.set(d.id, { ...bTeam(d.id, ln, r), ff: s[0] === "f", auto: proj.autoIds.has(d.id) })
+    })
+  }
+  const order = ["East", "Midwest", "West", "South"]
+  for (const r of order) BPAIRS.forEach((s, i) => r1.set(`${r}|${i}`, [regSeed.get(`${r}|${s}`) ?? ["t", null], regSeed.get(`${r}|${17 - s}`) ?? ["t", null]]))
+  return { T, ff, r1, res, order, projected: true }
+}
+// who can win each game, from the results so far and the win chances of the rest
+bracketCalc = {
+  const B = bracketData
+  if (!B) return null
+  const memo = new Map()
+  const rnd = n => n.startsWith("F|") ? 0 : n.startsWith("S|") ? 5 : n.startsWith("T|") ? 6 : +n.split("|")[1]
+  const result = n => {
+    if (n.startsWith("F|")) { const f = B.ff[+n.slice(2)]; return f.done ? f : null }
+    const g = B.res.get(n); return g?.done ? g : null
+  }
+  const sides = n => {
+    if (n.startsWith("F|")) { const f = B.ff[+n.slice(2)]; return [new Map([[f.a, 1]]), new Map([[f.b, 1]])] }
+    if (n.startsWith("S|")) { const j = +n.slice(2); return [W(`${B.order[2 * j]}|4|0`), W(`${B.order[2 * j + 1]}|4|0`)] }
+    if (n === "T|0") return [W("S|0"), W("S|1")]
+    const [r, k, i] = n.split("|"), kk = +k, ii = +i
+    if (kk === 1) return B.r1.get(`${r}|${ii}`).map(([t, v]) => t === "f" ? W(`F|${v}`) : new Map(v == null ? [] : [[v, 1]]))
+    return [W(`${r}|${kk - 1}|${2 * ii}`), W(`${r}|${kk - 1}|${2 * ii + 1}`)]
+  }
+  const W = n => {
+    if (memo.has(n)) return memo.get(n)
+    const rs = result(n); let out
+    if (rs) out = new Map([[rs.w, 1]])
+    else {
+      const [up, dn] = sides(n); out = new Map()
+      for (const [t, p] of up) out.set(t, (out.get(t) ?? 0) + p * d3.sum([...dn], ([o, q]) => q * pwin(t, o)))
+      for (const [t, p] of dn) out.set(t, (out.get(t) ?? 0) + p * d3.sum([...up], ([o, q]) => q * pwin(t, o)))
+      if (!up.size || !dn.size) for (const [t, p] of (up.size ? up : dn)) out.set(t, p)
+    }
+    memo.set(n, out); return out
+  }
+  const ffOrder = B.ff.map((_, j) => j).sort((a, b) => B.order.indexOf(B.ff[a].region) - B.order.indexOf(B.ff[b].region) || B.ff[a].seed - B.ff[b].seed)
+  const ffTo = new Map([...B.r1].flatMap(([key, pair]) => pair.filter(([t]) => t === "f").map(([, j]) => [j, `${key.split("|")[0]}|1|${key.split("|")[1]}`])))
+  const region = n => n.startsWith("F|") ? B.ff[+n.slice(2)].region : n.split("|")[0]
+  const nodes = k => k === 0 ? ffOrder.map(j => `F|${j}`) : k <= 4 ? B.order.flatMap(r => d3.range(8 >> (k - 1)).map(i => `${r}|${k}|${i}`)) : k === 5 ? ["S|0", "S|1"] : ["T|0"]
+  const parent = n => {
+    if (n.startsWith("F|")) return ffTo.get(+n.slice(2)) ?? null
+    if (n === "T|0") return null
+    if (n.startsWith("S|")) return "T|0"
+    const [r, k, i] = n.split("|")
+    return +k < 4 ? `${r}|${+k + 1}|${+i >> 1}` : `S|${B.order.indexOf(r) < 2 ? 0 : 1}`
+  }
+  const known = m => m.size === 1
+  const one = m => [...m.keys()][0]
+  // the last round every game of which is final, and the round being played now
+  let done = -1
+  for (let k = 0; k <= 6; k++) { if (nodes(k).every(n => result(n))) done = k; else break }
+  const cur = Math.min(6, done + 1)
+  return { B, T: B.T, W, sides, result, rnd, nodes, parent, region, known, one, done, cur }
+}
+```
+
+```{ojs}
+//| output: false
+// ---- bracket pieces ----
+// a finished bracket game opens Games on its day, every game shown, scrolled to that game's card
+goGames = (date, gid) => {
+  const set = (v, x) => { if (v.value !== x) { v.value = x; v.dispatchEvent(new Event("input", { bubbles: true })) } }
+  set(viewof gamesConf, "all"); set(viewof gamesShow, "All games")
+  if (date) set(viewof gamesDay, date)
+  location.hash = "games"; window.scrollTo(0, 0)
+  if (gid == null) return
+  let n = 0
+  const t = setInterval(() => {
+    const el = document.querySelector(`.tab-games [data-gid="${gid}"]`)
+    if (el && el.offsetHeight) {
+      clearInterval(t)
+      el.scrollIntoView({ block: "center" })
+      el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2400)
+    } else if (++n > 150) clearInterval(t)
+  }, 100)
+}
+goMatch = (a, b) => {
+  const set = (v, x) => { v.value = x; v.dispatchEvent(new Event("input", { bubbles: true })) }
+  set(viewof teamA, a); set(viewof teamB, b)
+  location.hash = "matchup"; window.scrollTo(0, 0)
+}
+bName = (C, id, mode) => { const t = C.T.get(id); return t ? (mode === "abbr" ? t.abbr : mode === "short" ? t.short : t.name) : "" }
+bRow = (C, id, cls, val, mode, mirror) => id == null ? htl.html`<div class="tr maybe"><span class="sd"></span><span class="nm"></span></div>` : htl.html`<div class=${`tr${mirror ? " rt" : ""}${cls}`}><span class="sd">${C.T.get(id)?.seed ?? ""}</span>${logo(id, 14)}<span class="nm">${bName(C, id, mode)}</span><span class="v">${val}</span></div>`
+bMaybe = (C, m, mirror) => {
+  const ts = [...m.keys()].sort((a, b) => (C.T.get(a)?.seed ?? 99) - (C.T.get(b)?.seed ?? 99))
+  return htl.html`<div class=${`tr maybe${mirror ? " rt" : ""}`}><span class="sd"></span><span class="nm">${ts.length <= 3 ? ts.map(t => C.T.get(t)?.abbr).join(" / ") : ""}</span></div>`
+}
+bBox = (C, n, x, y, w, mode, mirror = false, extra = "") => {
+  const [up, dn] = C.sides(n), rs = C.result(n), style = { left: x + "px", top: y + "px", width: w + "px" }
+  if (C.known(up) && C.known(dn)) {
+    const a = C.one(up), b = C.one(dn)
+    if (rs) return htl.html`<button type="button" class=${"gm" + extra} style=${style} title=${`${bName(C, a)} vs. ${bName(C, b)}: open in Games`} onclick=${() => goGames(rs.date, rs.gid)}>
+      ${[a, b].map(t => bRow(C, t, t === rs.w ? " w" : " l", rs.pts.get(t), mode, mirror))}</button>`
+    const p = pwin(a, b)
+    return htl.html`<button type="button" class=${"gm" + extra} style=${style} title=${`${bName(C, a)} vs. ${bName(C, b)}: open in Matchup`} onclick=${() => goMatch(a, b)}>
+      ${bRow(C, a, "", fmtPct(p), mode, mirror)}${bRow(C, b, "", fmtPct(1 - p), mode, mirror)}</button>`
+  }
+  return htl.html`<div class=${"gm tbd" + extra} style=${style}>${[up, dn].map(m => C.known(m) ? bRow(C, C.one(m), "", "", mode, mirror) : bMaybe(C, m, mirror))}</div>`
+}
+bLine = (C, x1, y1, x2, y2, n) => {
+  const done = Array.isArray(n) ? n.every(m => C.result(m)) : C.result(n)
+  const h = y1 === y2, cls = `ln ${h ? "h" : "v"} ${done ? "done" : "fut"}`
+  return h ? htl.html`<div class=${cls} style=${{ left: Math.min(x1, x2) + "px", top: y1 + "px", width: Math.abs(x2 - x1) + "px" }}></div>`
+    : htl.html`<div class=${cls} style=${{ left: x1 + "px", top: Math.min(y1, y2) + "px", height: Math.abs(y2 - y1) + "px" }}></div>`
+}
+BGH = 46
+// one region, rounds 1-4, left to right (or mirrored)
+bRegion = (C, r, x0, top, colw, cg, H, mode, mirror = false) => {
+  const out = [htl.html`<div class="rl" style=${{ left: x0 + (mirror ? 3 * (colw + cg) : 0) + "px", top: top + "px", width: colw + "px", textAlign: mirror ? "right" : "left" }}>${r}</div>`]
+  const g0 = top + 26, cen = new Map(), X = k => x0 + (mirror ? 4 - k : k - 1) * (colw + cg)
+  for (let k = 1; k <= 4; k++) {
+    const m = 8 >> (k - 1)
+    for (let i = 0; i < m; i++) {
+      const cy = Math.round(g0 + H * (2 * i + 1) / (2 * m)); cen.set(`${k}|${i}`, cy)
+      out.push(bBox(C, `${r}|${k}|${i}`, X(k), cy - BGH / 2, colw, mode, mirror))
+      if (k > 1) {
+        const a = `${r}|${k - 1}|${2 * i}`, b = `${r}|${k - 1}|${2 * i + 1}`, yu = cen.get(`${k - 1}|${2 * i}`), yd = cen.get(`${k - 1}|${2 * i + 1}`)
+        const xs = mirror ? X(k - 1) : X(k - 1) + colw, xt = mirror ? X(k) + colw : X(k), xm = Math.round((xs + xt) / 2)
+        out.push(bLine(C, xs, yu, xm, yu, a), bLine(C, xm, yu, xm, cy, a), bLine(C, xs, yd, xm, yd, b), bLine(C, xm, cy, xm, yd, b), bLine(C, xm, cy, xt, cy, [a, b]))
+      }
+    }
+  }
+  return { els: out, y: cen.get("4|0") }
+}
+bChamp = C => { const rs = C.result("T|0"); return rs ? htl.html`${logo(rs.w, 16)}<span>${bName(C, rs.w)}</span>` : "" }
+bFirstFour = (C, mode = "abbr", w = 150) => C.B.ff.length ? htl.html`<div class="brk-ff"><div class="rl" style="position:static">${snap.field === 76 ? "Opening Round" : "First Four"}</div>
+  <div class="brk-ff-row">${C.B.ff.map((f, j) => htl.html`<div class="brk-ff-g" style=${{ width: w + "px" }}><div class="lbl">${f.region}, ${f.seed} seeds</div><div class="bx" style=${{ height: BGH + "px" }}>${bBox(C, `F|${j}`, 0, 0, w, mode)}</div></div>`)}</div></div>` : ""
+// the whole bracket for wide screens: two regions a side, the Final Four in the middle
+bDesktop = C => {
+  const W = 1200, colw = 107, cg = 12, H = 432, gap = 58, side = 4 * colw + 3 * cg, o = C.B.order
+  const L1 = bRegion(C, o[0], 0, 0, colw, cg, H, "abbr"), L2 = bRegion(C, o[1], 0, H + gap, colw, cg, H, "abbr")
+  const R1 = bRegion(C, o[2], W - side, 0, colw, cg, H, "abbr", true), R2 = bRegion(C, o[3], W - side, H + gap, colw, cg, H, "abbr", true)
+  const mid = Math.round((L1.y + L2.y) / 2), semw = 100, tw = 132, semL = side + 24, semR = W - side - 24 - semw, ty = mid - 130
+  const e = [o[0], o[1], o[2], o[3]].map(r => `${r}|4|0`)
+  const ln = [bLine(C, side, L1.y, side + 12, L1.y, e[0]), bLine(C, side, L2.y, side + 12, L2.y, e[1]), bLine(C, side + 12, L1.y, side + 12, mid, e[0]), bLine(C, side + 12, mid, side + 12, L2.y, e[1]),
+    bLine(C, side + 12, mid, semL, mid, [e[0], e[1]]),
+    bLine(C, W - side, R1.y, W - side - 12, R1.y, e[2]), bLine(C, W - side, R2.y, W - side - 12, R2.y, e[3]), bLine(C, W - side - 12, R1.y, W - side - 12, mid, e[2]), bLine(C, W - side - 12, mid, W - side - 12, R2.y, e[3]),
+    bLine(C, W - side - 12, mid, semR + semw, mid, [e[2], e[3]]),
+    bLine(C, semL + 28, ty, (W - tw) / 2, ty, "S|0"), bLine(C, semL + 28, ty, semL + 28, mid - BGH / 2, "S|0"),
+    bLine(C, (W + tw) / 2, ty, semR + semw - 28, ty, "S|1"), bLine(C, semR + semw - 28, ty, semR + semw - 28, mid - BGH / 2, "S|1"),
+    bLine(C, W / 2, ty - BGH / 2 - 60, W / 2, ty - BGH / 2 - 22, "T|0")]
+  const set = C.result("T|0") ? " set" : ""
+  return htl.html`<div class="brk-desk">${bFirstFour(C)}<div class="brk-scroll"><div class="bx" style=${{ width: W + "px", height: 2 * H + gap + 30 + "px" }}>
+    ${L1.els}${L2.els}${R1.els}${R2.els}${ln}
+    ${bBox(C, "S|0", semL, mid - BGH / 2, semw, "abbr")}<div class="lbl" style=${{ left: semL + "px", top: mid + BGH / 2 + 8 + "px", width: semw + "px" }}>Semifinal</div>
+    ${bBox(C, "S|1", semR, mid - BGH / 2, semw, "abbr", true)}<div class="lbl" style=${{ left: semR + "px", top: mid + BGH / 2 + 8 + "px", width: semw + "px" }}>Semifinal</div>
+    <div class="lbl" style=${{ left: (W - tw) / 2 + "px", top: ty - BGH / 2 - 18 + "px", width: tw + "px" }}>Title game</div>${bBox(C, "T|0", (W - tw) / 2, ty - BGH / 2, tw, "abbr", false, " title")}
+    <div class="champ" style=${{ left: (W - 190) / 2 + "px", top: ty - BGH / 2 - 122 + "px", width: "190px" }}><span class="lbl" style="position:static">Champion</span><span class=${"cslot" + set}>${bChamp(C)}</span></div>
+  </div></div></div>`
+}
+// phones: two rounds at a time with every region stacked; swipe sideways to move a round
+BRN = [snap.field === 76 ? "Opening Round" : "First Four", "First round", "Second round", "Sweet 16", "Elite Eight", "Final Four", "Title game"]
+bLadder = (C, k0, colw, cg, pitch) => {
+  const out = [], Y = new Map(), col0 = C.nodes(k0)
+  let y = 0
+  col0.forEach((n, j) => {
+    const r = C.region(n)
+    if (k0 <= 4 && (j === 0 || r !== C.region(col0[j - 1]))) {
+      if (j) y += 20
+      out.push(htl.html`<div class="rl" data-r=${r} style=${{ left: 0, top: y + "px", width: colw + "px" }}>${r}</div>`); y += 24
+    }
+    Y.set(n, y + BGH / 2); y += pitch
+  })
+  for (const n of C.nodes(k0 + 1)) { const kids = col0.filter(c => C.parent(c) === n); if (kids.length) Y.set(n, Math.round(d3.mean(kids, c => Y.get(c)))) }
+  const X = k => (k - k0) * (colw + cg)
+  for (const [n, yc] of Y) {
+    const k = C.rnd(n)
+    out.push(bBox(C, n, X(k), yc - BGH / 2, colw, "short", false, n === "T|0" ? " title" : ""))
+    const p = C.parent(n)
+    if (k === k0 && Y.has(p)) { const xs = X(k) + colw, xm = xs + cg / 2; out.push(bLine(C, xs, yc, xm, yc, n), bLine(C, xm, yc, xm, Y.get(p), n)) }
+  }
+  for (const n of C.nodes(k0 + 1)) if (Y.has(n)) { const x = X(k0 + 1); out.push(bLine(C, x - cg / 2, Y.get(n), x, Y.get(n), col0.filter(c => C.parent(c) === n))) }
+  return { els: out, H: y }
+}
+bPhone = C => {
+  const ks = C.B.ff.length ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5], cur = Math.max(ks[0], Math.min(5, C.cur))
+  const vw = Math.min(440, document.documentElement.clientWidth) - 32, colw = Math.floor((vw - 18) / 2)
+  const pages = ks.map(k0 => {
+    const L = bLadder(C, k0, colw, 18, 58)
+    return htl.html`<section class="pgx" style=${{ width: vw + "px" }} aria-label=${`${BRN[k0]} and ${BRN[k0 + 1]}`}>
+      <div class="pg-heads"><span class="lbl">${BRN[k0]}</span><span class="lbl">${BRN[k0 + 1]}</span></div><div class="bx" style=${{ width: vw + "px", height: L.H + "px" }}>${L.els}</div></section>`
+  })
+  const tabs = ks.map(k => htl.html`<button type="button" class=${k === cur ? "on" : ""}>${BRN[k]}</button>`)
+  const strip = htl.html`<div class="swipe">${pages}</div>`
+  const bar = htl.html`<div class="rtabs" role="tablist" aria-label="Rounds">${tabs}</div>`
+  let at = ks.indexOf(cur), ready = false
+  // keep the reader in the same region, the same share of the way down it, when the round changes
+  // the reader's place is the middle of the screen
+  let ANCHOR = 300
+  const spot = pg => {
+    ANCHOR = Math.round(window.innerHeight * 0.45)
+    const ls = [...pg.querySelectorAll(".rl[data-r]")]
+    if (!ls.length) return null
+    const tops = ls.map(l => l.getBoundingClientRect().top), end = pg.getBoundingClientRect().bottom
+    let j = tops.findLastIndex(t => t <= ANCHOR); if (j < 0) j = 0
+    const h = (tops[j + 1] ?? end) - tops[j]
+    return { r: ls[j].dataset.r, f: Math.max(0, Math.min(1, (ANCHOR - tops[j]) / h)) }
+  }
+  const keep = (sp, to) => {
+    const ls = [...to.querySelectorAll(".rl[data-r]")], j = sp ? ls.findIndex(l => l.dataset.r === sp.r) : -1
+    if (j < 0) { const t = strip.getBoundingClientRect().top; if (t < 0) window.scrollBy(0, t - ANCHOR + 40); return }
+    const tops = ls.map(l => l.getBoundingClientRect().top), end = to.getBoundingClientRect().bottom
+    window.scrollBy(0, tops[j] + sp.f * ((tops[j + 1] ?? end) - tops[j]) - ANCHOR)
+  }
+  const show = i => {
+    // read the place before the strip changes height, so a taller page has room to scroll into
+    const moved = ready && i !== at, sp = moved ? spot(pages[at]) : null
+    at = i
+    tabs.forEach((t, j) => t.classList.toggle("on", j === i))
+    if (pages[i].offsetHeight) strip.style.height = pages[i].offsetHeight + "px"
+    if (moved) keep(sp, pages[i])
+    bar.scrollTo({ left: tabs[i].offsetLeft - bar.offsetLeft - 16, behavior: ready ? "smooth" : "auto" })
+  }
+  tabs.forEach((t, i) => t.onclick = () => { strip.scrollTo({ left: pages[i].offsetLeft, behavior: "smooth" }); show(i) })
+  let tm
+  strip.onscroll = () => { clearTimeout(tm); tm = setTimeout(() => show(Math.round(strip.scrollLeft / (vw + 32))), 90) }
+  // the tab may be hidden when this renders, so place it once it has a size
+  new ResizeObserver(() => { if (!strip.clientWidth) return; if (!ready) { strip.scrollLeft = pages[at].offsetLeft; show(at); ready = true } else show(at) }).observe(strip)
+  return htl.html`<div class="brk-phone">${bar}${strip}</div>`
+}
+```
+
+```{ojs}
+//| output: false
+// ---- the three views and the tournament's headline ----
+bracketStage = {
+  const C = bracketCalc
+  if (!afterSel || !C) return null
+  const T = C.T, nm = id => T.get(id)?.name ?? ""
+  const closest = k => {
+    let best = null
+    for (const n of C.nodes(k)) {
+      if (C.result(n)) continue
+      const [a, b] = C.sides(n)
+      if (!C.known(a) || !C.known(b)) continue
+      const p = pwin(C.one(a), C.one(b)); if (!best || Math.abs(p - 0.5) < Math.abs(best.p - 0.5)) best = { a: C.one(a), b: C.one(b), p }
+    }
+    if (!best) return null
+    const [f, u] = best.p >= 0.5 ? [best.a, best.b] : [best.b, best.a], p = Math.max(best.p, 1 - best.p)
+    return `${nm(f)} vs. ${nm(u)}, ${Math.round(p * 100)}% to ${Math.round((1 - p) * 100)}%`
+  }
+  const winners = k => C.nodes(k).map(n => C.result(n)?.w).filter(x => x != null)
+  const label = { 0: "First Four game", 1: "first-round game", 2: "second-round game", 3: "Sweet 16 game", 4: "Elite Eight game", 5: "semifinal", 6: "title game" }
+  const words = n => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen"][n] ?? String(n)
+  const d = C.done, nextLead = closest(C.cur) ? `Closest ${label[C.cur]}: ${closest(C.cur)}` : ""
+  if (d >= 6) { const g = C.result("T|0"), l = g.a === g.w ? g.b : g.a; return { head: `${nm(g.w)} wins the national title`, lead: `Beat ${nm(l)} ${g.pts.get(g.w)} to ${g.pts.get(l)}` } }
+  if (d === 5) { const [a, b] = winners(5), p = pwin(a, b), [f, u] = p >= 0.5 ? [a, b] : [b, a]; return { head: `${nm(a)} and ${nm(b)} meet for the title`, lead: `${nm(f)} is favored, ${Math.round(Math.max(p, 1 - p) * 100)}% to ${Math.round(Math.min(p, 1 - p) * 100)}%` } }
+  if (d === 4) { const w = winners(4); return { head: `${w.slice(0, -1).map(nm).join(", ")} and ${nm(w.at(-1))} make the Final Four`, lead: nextLead } }
+  if (d === 3) { const k = winners(3).filter(t => T.get(t)?.seed === 1).length; return { head: `${k === 4 ? "All four" : words(k)} No. 1 seed${k === 1 ? "" : "s"} reach${k === 1 ? "es" : ""} the Elite Eight`, lead: nextLead } }
+  if (d === 2) { const k = winners(2).filter(t => T.get(t)?.seed <= 4).length; return { head: `${words(k)} of the top 16 seeds reach the Sweet 16`, lead: nextLead } }
+  if (d === 1) { const k = C.nodes(1).filter(n => { const g = C.result(n); return T.get(g.w)?.seed < T.get(g.w === g.a ? g.b : g.a)?.seed }).length; return { head: `Higher seeds win ${k} of 32 first-round games`, lead: nextLead } }
+  const ch = C.W("T|0"), fav = [...ch].sort((a, b) => b[1] - a[1])[0]
+  return { head: `${nm(fav[0])} is favored to win the title at ${Math.round(fav[1] * 100)}%`, lead: closest(1) ? `Closest first-round game: ${closest(1)}` : "" }
+}
+bracketSeedsAfter = {
+  const C = bracketCalc
+  const ts = [...C.T.values()].filter(t => t.seed != null)
+  const order = C.B.order
+  const lines = d3.groups(ts.sort((a, b) => a.seed - b.seed || order.indexOf(a.region) - order.indexOf(b.region) || a.name.localeCompare(b.name)), d => d.seed)
+  const round = snap.field === 76 ? "Opening Round" : "First Four"
+  return htl.html`<section>${secH("Seed list", htl.html`<span class="note"><span class="ph">* Automatic bid</span><span class="ph-sep"> · </span><span class="ph">† ${round}</span></span>`)}
+    <div class="seedlines-frame"><div class="seedlines">${lines.map(([k, tt]) => htl.html`<div class="seedline"><span class="n">${k}</span><div class="tms">${tt.map(t => htl.html`<span class="tm">${logo(t.id, 19)}<button type="button" class="tc-n" onclick=${() => goToTeam(t.id)}>${t.name}${t.auto ? "*" : ""}${t.ff ? "†" : ""}</button><span class="note">${t.region}</span></span>`)}</div></div>`)}</div></div></section>`
+}
+bracketAdvance = {
+  const C = bracketCalc
+  const reach = new Map()
+  for (let k = 1; k <= 6; k++) for (const n of C.nodes(k)) for (const [t, p] of C.W(n)) { if (!reach.has(t)) reach.set(t, []); reach.get(t)[k] = p }
+  const ks = d3.range(Math.max(1, C.cur), 7)
+  const head = { 1: "Second round", 2: "Sweet 16", 3: "Elite Eight", 4: "Final Four", 5: "Title game", 6: "Champion" }
+  const short = { 1: "R32", 2: "S16", 3: "E8", 4: "F4", 5: "Final", 6: "Champ" }
+  const alive = [...reach.keys()].filter(t => (reach.get(t)[ks[0]] ?? 0) > 0).sort((a, b) => (reach.get(b)[6] ?? 0) - (reach.get(a)[6] ?? 0))
+  const next = t => {
+    for (const n of C.nodes(C.cur)) {
+      if (C.result(n)) continue
+      const [a, b] = C.sides(n)
+      if (a.has(t) && C.known(a)) return b
+      if (b.has(t) && C.known(b)) return a
+    }
+    return null
+  }
+  const opp = m => !m ? "" : C.known(m) ? `vs. ${C.T.get(C.one(m))?.seed} ${C.T.get(C.one(m))?.name}` : m.size === 2 ? `vs. ${[...m.keys()].map(x => C.T.get(x)?.abbr).join(" / ")}` : ""
+  const cell = p => { const a = 0.08 + 0.85 * (p ?? 0); return htl.html`<td class="n heat" style=${{ background: `rgba(var(--heat), ${a.toFixed(2)})`, color: a > 0.55 ? "var(--on-heat)" : "var(--ink)" }}>${fmtPct(p ?? 0)}</td>` }
+  const hideSm = i => ks.length - i > 4 ? " hide-sm" : ""
+  return htl.html`<div class="tbl-wrap"><table class="t adv-tbl"><thead><tr><th>Team</th><th class="hide-sm">Next game</th>
+    ${ks.map((k, i) => htl.html`<th class=${"n" + hideSm(i)}><span class="th-long">${head[k]}</span><span class="th-short">${short[k]}</span></th>`)}</tr></thead>
+    <tbody>${alive.map(t => htl.html`<tr><td>${teamCell({ id: t, team: C.T.get(t)?.name }, `${C.T.get(t)?.seed} seed · ${C.T.get(t)?.region}`, 24)}</td><td class="hide-sm muted">${opp(next(t))}</td>
+      ${ks.map((k, i) => { const c = cell(reach.get(t)[k]); if (hideSm(i)) c.classList.add("hide-sm"); return c })}</tr>`)}</tbody></table></div>`
 }
 ```
 

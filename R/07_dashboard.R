@@ -59,6 +59,18 @@ dash_book_spreads <- function(games) {
   as.data.frame(w[!mirrored, ])
 }
 
+# NCAA tournament region and round from CBBD's game notes ("Men's Basketball Championship - East Region - Sweet 16"):
+# round 0 First Four, 1 first round ... 4 Elite Eight, 5 Final Four, 6 title game; region NA from the Final Four on
+ncaa_round_region <- function(season) {
+  g <- Filter(\(x) identical(x$tournament, "NCAA"), read_cbbd(season, "games"))
+  if (!length(g)) return(data.frame(game_id = integer(), region = character(), round = integer()))
+  n <- vapply(g, \(x) as.character(x$gameNotes %||% NA_character_), character(1))
+  rounds <- c("First Four" = 0L, "1st Round" = 1L, "2nd Round" = 2L, "Sweet 16" = 3L, "Elite 8" = 4L, "Final Four" = 5L, "National Championship" = 6L)
+  data.frame(game_id = vapply(g, \(x) as.integer(x$sourceId %||% NA_integer_), integer(1)),
+             region = ifelse(grepl(" Region - ", n), sub(".* - (.+) Region - .*", "\\1", n), NA_character_),
+             round = unname(rounds[sub(".* - ", "", n)]))
+}
+
 build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_config(), seasons = NULL,
                                  torvik = NULL, champs = NULL, book = NULL) {
   all_s <- sort(unique(snapshots$ratings$season))
@@ -187,6 +199,7 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
     bench <- sort(lr$rating, decreasing = TRUE)[max(1, round(lp$bench_rank))]
     pb <- function(opp, v) stats::pt((bench - rate(opp) + lp$hca * v) / (lp$sigma_game / sqrt(dplyr::coalesce(g$poss_reg, 70) / 70)), df = lp$nu)
     played <- g$played %in% TRUE
+    nrr <- ncaa_round_region(g$season[1]); nr <- nrr[match(g$game_id, nrr$game_id), ]
     # unplayed games CBBD lists as postponed or cancelled: no projection
     off <- ifelse(!played & g$cbbd_status %in% c("postponed", "cancelled", "canceled"), sub("canceled", "cancelled", g$cbbd_status), NA)
     fut_m[!is.na(off)] <- NA; fut_wp[!is.na(off)] <- NA; fut_t[!is.na(off)] <- NA
@@ -197,6 +210,7 @@ build_dashboard_data <- function(snapshots, games, teams, backtest, cfg = model_
                  opp_id = if (home) g$away_id else g$home_id, opp = if (home) g$away else g$home,
                  venue = ifelse(game_site(g) == 0, "N", ifelse(game_site(g) * sg > 0, "H", "A")),
                  conf_game = g$conf_game, tourn = g$tournament, ncaa_seed = if (home) g$home_seed else g$away_seed,
+                 ncaa_region = nr$region, ncaa_round = nr$round,
                  result = ifelse(played, ifelse((g$home_score - g$away_score) * sg > 0, "W", "L"), NA),
                  pts = ifelse(played, if (home) g$home_score else g$away_score, NA), opp_pts = ifelse(played, if (home) g$away_score else g$home_score, NA),
                  ot = g$ot %in% TRUE & played, status = off,
