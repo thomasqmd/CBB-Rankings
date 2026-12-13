@@ -11,7 +11,7 @@
 # Only the last DASH_SEASONS seasons go into the page (each season is ~8,000 ranking rows).
 # ==============================================================================
 
-DASH_SEASONS <- 3L
+DASH_SEASONS <- 4L
 
 fetch_espn_teams <- function() {
   dest <- raw_path("espn", "teams.json")
