@@ -73,7 +73,8 @@ say(if (any(miss > 0)) "WARN" else "OK", "completed D1 games in CBBD missing fro
 # a completed game the model can't use (no possessions or period scores) drops out of the fit silently
 gl <- tryCatch(as.data.frame(tar_read_raw(sprintf("games_%d", current_cbb_season()))), error = \(e) NULL)
 if (!is.null(gl)) {
-  un <- gl[gl$division == "d1" & gl$completed %in% TRUE & !gl$played, ]
+  # CBBD final counts too: a lagging ESPN schedule file reads a finished game as scheduled
+  un <- gl[gl$division == "d1" & (gl$completed %in% TRUE | gl$cbbd_status %in% "final") & !gl$played, ]
   say(if (nrow(un)) "WARN" else "OK", "completed ", current_cbb_season(), " D1 games left out of the fit: ",
       if (nrow(un)) paste(sprintf("%s %s @ %s", un$game_date, un$away, un$home), collapse = "; ") else "none")
 }

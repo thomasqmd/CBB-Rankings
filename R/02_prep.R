@@ -64,11 +64,16 @@ build_games <- function(season, division = c("all", "d1", "nond1")) {
     poss <- rbind(poss, pposs[!pposs$game_id %in% poss$game_id, ])
   }
   cb <- cbbd_games(season)
-  gone <- cb$game_id[cb$cbbd_status %in% "final" & !(is.na(cb$home_conf) & is.na(cb$away_conf)) & !cb$game_id %in% sched$game_id]
+  # final in CBBD and either missing from the bulk schedule or still unfinished there: the schedule
+  # file can lag a day behind the box scores (2026-12-15: updated 2026-12-14 12:14 UTC, so all 16
+  # games of 12-14 read as scheduled, 0-0)
+  final <- cb$cbbd_status %in% "final" & !(is.na(cb$home_conf) & is.na(cb$away_conf))
+  gone <- cb$game_id[final & !cb$game_id %in% sched$game_id[sched$completed %in% TRUE]]
   extra <- if (length(gone)) read_espn_summaries(vapply(gone, fetch_espn_summary, character(1)))
   if (!is.null(extra)) {
-    sched <- dplyr::bind_rows(sched, extra[extra$completed, names(sched)])
-    poss <- dplyr::bind_rows(poss, extra[extra$completed, c("game_id", "poss")])
+    extra <- extra[extra$completed, ]
+    sched <- dplyr::bind_rows(sched[!sched$game_id %in% extra$game_id, ], extra[, names(sched)])
+    poss <- dplyr::bind_rows(poss[!poss$game_id %in% extra$game_id[!is.na(extra$poss)], ], extra[!is.na(extra$poss), c("game_id", "poss")])
   }
   # each team's floors from this season's and last season's schedules
   prev <- raw_path("espn", sprintf("schedule_%d.parquet", season - 1))
