@@ -20,14 +20,23 @@ margins, roster prior) finished 2026-10-25. Phases 1–5 are done, 6 waits on th
 
 Waiting on the season or outside input:
 
-- Injuries: decide around 2026-11-16 whether ESPN's report is filled enough to use (absences are
-  worth ~0.7 pts per 10% of minutes missing, `pilot/out/11_signals.md`)
-- Live availability adjustment: depends on the injuries decision
+- Live availability adjustment: ESPN has no injury report (decided 2026-12-15, below); needs another
+  source, or the box-score proxy (`pilot/out/20_pregame_absence.md`)
 - 2026-27 daily runs from opening night (2026-11-02); 2027 season retro after the final
 - Daily snapshots from 2023-24 (`DAILY_FIRST`, 2026-12-10): the next `CBB_PAPER=1` build reruns
   the paper's analyses (`season_kit()` now drops daily snapshots, so they keep the weekly design),
   and the paper's backtest numbers move with the daily predictions for 2023-24 on
 - NET quadrants and NET rank comparison: need a cbbdata account (`CBD_USER` / `CBD_PW`)
+
+Ideas for later (2026-12-15), to narrow the 0.08-point gap to the closing spread (model 8.98 vs close 8.90 MAE since 2023-24):
+
+- Player-level ratings from play-by-play substitutions (complete for 2025-26, part of 2024-25): price an absence by who is out, not minutes, and follow mid-season roster changes. The biggest build; the only idea aimed at what the close knows (availability)
+- Rest and travel: days of rest, tournament back-to-backs, distance, time zones, altitude; residual checks like `pilot/11_signals.R` first
+- Officials for totals: crews differ in foul rates; check whether ESPN's bulk files or summaries list them before game day
+- Residual model fit walk-forward on the backtest misses (absences, rest, travel, recent form)
+- Drift speed of the ratings' random walk with daily data (static was tested, not the speed)
+- Already tried, for reference: `pilot/out/12_variants.md` (structure), `16_calibration.md` (blend with the line), `15_totals.md`, `11_signals.md`, `20_pregame_absence.md` (+0.006 MAE since 2023-24, not clear of zero; totals +0.013)
+- ESPN carries no men's college basketball injuries at any endpoint (checked 2026-12-15); the poller and the build's fetch are off
 
 ## Done
 
@@ -80,7 +89,7 @@ Waiting on the season or outside input:
 - [X] Venue (2026-10-24): both neutral flags stored; `site` = +1 / −1 / 0 replaces "not neutral" everywhere (Stan `home_adv` now in [−1, 1]). A "neutral" game on one team's floor (≥ 2 non-neutral home games there, this season or last) is that team's home game, and a non-neutral game on the away team's floor only is the away team's (7–10 games a season: conference tournaments on campus, Dayton's First Four, mislabelled NIT hosts). `venues` target lists recodes and ESPN/CBBD disagreements
 - [X] Rosters: ESPN bulk rosters (2025–2027) + player box for every season into DuckDB (above)
 - [X] Injuries: `scripts/poll_injuries.sh` archives the ESPN report daily to `data/raw/espn/injuries/` (first file 2026-10-24, empty in preseason); every build also archives it and rebuilds the `injuries` table; `check_build.R` warns when the archive is > 1 day old. Poller scheduled with launchd 2026-10-24 (15:00 and 21:00)
-- [ ] Injuries: decide around 2026-11-16 (two weeks after opening night) whether the report is populated enough to use
+- [X] Injuries: ESPN's report is empty at every endpoint for men's college basketball (2026-12-15); poller and build fetch off
 
 ## 2. Signals
 
@@ -117,7 +126,7 @@ Waiting on the season or outside input:
 - [X] Transfers from Torvik pid moves between teams (~54% of minutes moved in 2026), valued at last season's BPM; the regression coefficient (0.36 vs 0.20 for returners) does the translation. CBBD portal not needed
 - [X] Freshmen: recruiting rank (CBBD `/recruiting/players`, 1 call a season; value ≈ 100 − 0.19 × rank)
 - [X] Absences from box scores (`add_absences()`: ≥ 20 mpg over the last 5, absent when DNP or playing later): 22–31% of team-games short-handed; residual −0.70 pts per 10% of minutes missing (se 0.04). Flag only, not pregame information
-- [ ] Live availability adjustment, only if the ESPN injuries endpoint proves usable; NCAA availability reports in March
+- [ ] Live availability adjustment: not from ESPN (empty); another source or the box-score proxy (`pilot/out/20_pregame_absence.md`); NCAA availability reports in March
 - [X] Phase 1 preseason prior: mean of own last-season rating and Torvik preseason (time machine), crosswalk done
 - [X] Roster regression prior (`prior_method = "roster"`, `roster_prior()`), now the default: prior-only MAE over the first two weeks 9.56 → 9.47, better in 10 of 11 seasons (2020 worse); LOSO RMSE of the final rating 5.18 → 4.91; fitted variant Δ MAE −0.030 (se 0.006), −0.059 in Nov–Dec (`pilot/out/12_variants.md`). Phase 4 exit check (Nov–Dec improves) met in the variant backtest; the rebuild confirms it jointly with prev2
 

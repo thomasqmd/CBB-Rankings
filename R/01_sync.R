@@ -13,7 +13,7 @@
 #   player_box  player box scores, every game with a D1 team (starter, minutes, did_not_play)
 #   rosters     ESPN season rosters (2024-25 on: class, height, weight, hometown)
 #   substitutions  players in and out, from play-by-play (part of 2024-25, then every game)
-#   injuries    ESPN's daily injury report, one row per day archived and player listed
+#   injuries    ESPN's daily injury report, one row per day archived and player listed (off: ESPN has none for CBB)
 #   sync_meta   season, synced_at, final, prep_version (PREP_VERSION when synced)
 # ==============================================================================
 
@@ -88,7 +88,8 @@ sync_all <- function(seasons, db_path = "data/cbb.duckdb", today = Sys.Date()) {
   }
   sync_polls(con, seasons, today = today)     # left out of the fingerprint: these feed only polls_<s>
   sync_champions(con, seasons)                # and champs_<s>
-  if (!season_final(max(seasons), today)) sync_injuries(con, today)
+  # sync_injuries() is off (2026-12-15): ESPN carries no men's college basketball injuries at any
+  # endpoint (league, team, roster, game summary), so every archived report since 2026-10-24 was empty
   q <-function(sql) DBI::dbGetQuery(con, sprintf(sql, paste(seasons, collapse = ",")))
   fp <- q("SELECT season, COUNT(*) AS games, SUM(CASE WHEN played THEN 1 ELSE 0 END) AS played,
                   COUNT(spread) AS lines, MAX(CASE WHEN played THEN game_date END) AS last_played
