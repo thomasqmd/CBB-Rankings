@@ -267,6 +267,9 @@ snapshot_input <- function(games, dates, teams, prior, cfg = model_config(), cha
   # a daily snapshot leaves out the rest of the schedule (its resume simulates nothing ahead), so
   # a game added or moved later refits only the snapshots whose own day it touches
   if (inp$kind %in% "daily") inp$remaining <- inp$remaining[0, ]
+  # missing minutes look ahead (a player who plays again later was absent, not gone) and the fit
+  # does not read them, so they stay out: a player's return would otherwise refit past snapshots
+  inp$games <- inp$games[, setdiff(names(inp$games), c("home_missing", "away_missing"))]
   inp$champs <- if (!is.null(champs)) champs[champs$game_date < dates$snap_date, ]      # only finals played by then
   inp$tourney <- tourney
   inp

@@ -714,10 +714,12 @@ game_xpts <- function(shots, fts, live, make_model) {
 }
 
 # Shooter FT% before each game: attempts from earlier games (this season and `history`, earlier
-# seasons' attempts), shrunk toward the league rate with FT_SHRINK attempts
+# seasons' attempts), shrunk toward the league rate with FT_SHRINK attempts. The league rate is
+# the earlier seasons' only, so a game's FT% never moves as this season's later games come in
+# (which would refit every past snapshot); the first season, with no history, uses its own
 ft_rates_to_date <- function(fts, history = NULL) {
   all <- dplyr::bind_rows(history, fts)
-  lg <- mean(all$made)
+  lg <- mean(if (!is.null(history) && nrow(history)) history$made else fts$made)
   per_game <- all |>
     dplyr::group_by(athlete_id, game_date, game_id) |>
     dplyr::summarise(m = sum(made), n = dplyr::n(), .groups = "drop") |>
