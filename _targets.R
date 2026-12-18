@@ -196,5 +196,6 @@ list(
              extra_files = c("docs/styles/cbb.css", "docs/logos/TRlogo.svg", "docs/logos/TRlogo-dark.svg")),
   tar_quarto(report_season, path = "docs/reports/season_retro.qmd", quiet = TRUE),
   tar_quarto(report_diagnostics, path = "docs/reports/model_diagnostics.qmd", quiet = TRUE),
+  tar_quarto(report_diagram, path = "docs/reports/diagram.qmd", quiet = TRUE),
   if (PAPER) paper_targets
 )

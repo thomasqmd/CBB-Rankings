@@ -1,0 +1,393 @@
+---
+title: "From play-by-play to CBB ratings"
+author: "Thomas Reinke"
+date: today
+format:
+  qmdthemes-personal-html:
+    toc: true
+    html-math-method:
+      method: mathjax
+      url: "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"
+execute:
+  echo: false
+filters:
+  - defn.lua
+  - nowidow.lua
+include-in-header:
+  text: |
+    <script>window.MathJax = { tex: { macros: { cpar: ["{\\color[RGB]{0,89,204}{#1}}", 1], clat: ["{\\color[RGB]{161,0,123}{#1}}", 1], cdat: ["{\\color[RGB]{0,131,111}{#1}}", 1], cobs: ["{\\color[RGB]{162,104,0}{#1}}", 1] } }, output: { font: "mathjax-stix2", scale: 1.05, linebreaks: { inline: false } } };</script>
+---
+
+```{=html}
+<style>
+/* no one-word last lines: even out titles and headers */
+.title, h1, h2, h3 { text-wrap: balance; }
+p, figcaption { text-wrap: pretty; }
+.quarto-title-meta-contents p { white-space: nowrap; }
+/* phones: wide equations and tables scroll inside the column */
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+.table-scroll { overflow-x: auto; } .table-scroll col { width: auto !important; } .table-scroll table { table-layout: auto; } .table-scroll code { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; } .table-scroll td:first-child { min-width: 9.5em; } .table-scroll .meaning { font-size: 0.85em; opacity: 0.8; }
+.diagram img { display: block; margin: 0 auto; width: 100%; }
+.statement { border-left: 3px solid #3a6ea5; padding: 0.1em 0 0.1em 0.9em; margin: 1.2em 0; }
+.statement-label { font-weight: 700; margin-right: 0.3em; }
+div.statement.defn { font-style: normal; text-decoration: none; color: inherit; }
+@media (max-width: 600px) { mjx-container[display="true"] { font-size: 90% !important; } .table-scroll table, .table-scroll td, .table-scroll th, .table-scroll code { font-size: 12px !important; } .table-scroll td, .table-scroll th { padding: 4px 5px !important; } }
+</style>
+```
+
+```{r}
+#| label: setup
+#| include: false
+library(targets)
+library(dplyr)
+
+cfg <- tar_read(cfg)
+k <- new.env()                                   # the pipeline's constants (garbage time, shrinkage, tempo)
+for (f in c("R/02_prep.R", "R/03_model.R", "R/04_resume.R", "R/06_roster.R")) sys.source(f, envir = k)
+params <- tar_read(snapshots)$params
+live <- params |> filter(season == max(season)) |> filter(snap_date == max(snap_date))
+day <- trimws(format(live$snap_date, "%B %e, %Y"))
+
+# N(mean, sd^2) in LaTeX; plus = truncated at 0
+nn <- function(p, plus = FALSE) sprintf("\\mathcal{N}%s(%s,\\ %s^2)", if (plus) "^{+}" else "", format(p[1]), format(p[2]))
+pm <- function(v) if (is.null(live[[v]]) || is.na(live[[v]])) "–" else formatC(live[[v]], digits = 3, format = "fg")
+tab <- function(d) { cat("::: {.table-scroll}\n\n"); print(knitr::kable(d, format = "pipe", escape = FALSE)); cat("\n:::\n") }
+
+# TikZ -> SVG (latex + dvisvgm, glyphs as paths), cached by content in .tikz next to this page (git-ignored)
+TIKZ_PRE <- r"(\documentclass[dvisvgm,tikz,border=6pt]{standalone}
+\usepackage{amsmath}\usepackage{stix2}
+\usetikzlibrary{fit,arrows.meta,shapes.geometric,shapes.misc,backgrounds,calc}
+\hyphenpenalty=10000\exhyphenpenalty=10000
+\definecolor{navy}{HTML}{303E4E}\definecolor{blue}{HTML}{0059CC}\definecolor{fillg}{HTML}{E4E9EF}\definecolor{latc}{HTML}{A1007B}\definecolor{datc}{HTML}{00836F}\definecolor{obsc}{HTML}{A26800}
+\tikzset{every node/.style={text=navy}, line width=0.8pt,
+  lat/.style={circle,draw=navy,text=latc,minimum size=11.5mm,inner sep=0pt,font=\large},
+  obs/.style={lat,fill=fillg,text=obsc},
+  det/.style={lat,double=white,double distance=1.2pt},
+  dat/.style={rectangle,draw=navy,fill=fillg,text=datc,minimum size=9.5mm,inner sep=1pt,font=\large},
+  par/.style={circle,draw=blue,text=blue,minimum size=10mm,inner sep=0pt,font=\large},
+  plate/.style={draw=navy!60,rounded corners=4pt,inner sep=7pt},
+  plab/.style={font=\footnotesize,fill=white,inner sep=1.5pt,anchor=south east,xshift=-2.5pt,yshift=2.5pt},
+  plabn/.style={plab,anchor=north east,yshift=-5pt},
+  e/.style={-{Stealth[length=2.4mm]},draw=navy},
+  pe/.style={-{Stealth[length=2.4mm]},draw=blue},
+  src/.style={cylinder,shape border rotate=90,aspect=0.18,draw=navy,fill=fillg,minimum height=14mm,text width=24mm,align=center,font=\sffamily\small},
+  prep/.style={rectangle,draw=navy,text width=25mm,minimum height=11mm,align=center,font=\sffamily\small},
+  model/.style={chamfered rectangle,chamfered rectangle xsep=2mm,draw=blue,text=blue,text width=24mm,minimum height=11mm,align=center,font=\sffamily\small},
+  outp/.style={rounded rectangle,draw=navy,fill=fillg,text width=24mm,minimum height=11mm,align=center,font=\sffamily\small}}
+\begin{document}\begin{tikzpicture})"
+tikz_svg <- function(name, body) {
+  dir <- file.path(dirname(knitr::current_input(dir = TRUE)), ".tikz"); dir.create(dir, showWarnings = FALSE)
+  tex <- paste0(TIKZ_PRE, "\n", body, "\n\\end{tikzpicture}\\end{document}\n")
+  out <- file.path(dir, paste0(name, "_", substr(rlang::hash(tex), 1, 10), ".svg"))
+  if (!file.exists(out)) {
+    f <- file.path(dir, paste0(name, ".tex")); writeLines(tex, f)
+    owd <- setwd(dir); on.exit(setwd(owd))
+    system2("latex", c("-interaction=nonstopmode", "-halt-on-error", basename(f)), stdout = FALSE, timeout = 60)
+    err <- grep("^!", readLines(sub("tex$", "log", basename(f)), warn = FALSE), value = TRUE)
+    if (length(err)) stop("TikZ error in ", name, ": ", err[1])
+    system2("dvisvgm", c("--no-fonts", "--exact-bbox", "-o", basename(out), sub("tex$", "dvi", basename(f))), stdout = FALSE, stderr = FALSE)
+    if (!file.exists(out)) stop("TikZ failed for ", name, "; see ", sub("tex$", "log", f))
+  }
+  file.path(".tikz", basename(out))                # relative to this page
+}
+```
+
+
+
+This page sets out the CBB model, from the files downloaded each morning to the ratings on the
+dashboard. We call each day's fit a [snapshot]{.term}; it uses only the games played before that
+day. Every prior below is read from the model's config, and every posterior value from the latest
+snapshot (`r day`, with `r live$n_games` Division I games played), when the page renders.
+
+## Three sources, one fit a day
+
+Each morning we sync three sources into one database: ESPN's schedule, box scores, and
+play-by-play; the College Basketball Data API (CBBD) for game sites, betting lines, and recruits;
+and Bart Torvik's preseason and player ratings. We reduce each game to two outcomes, its margin and a
+[luck-adjusted efficiency margin]{.term}, the margin its shots should have produced with threes and
+free throws at their expected rates, and each team's roster to a preseason prior. A single fit of the model then
+returns `r k$SIM_DRAWS` [posterior draws]{.term}, joint samples of every rating and parameter, and
+every published number is an average over them.
+
+::: {#fig-pipeline .diagram}
+
+```{r}
+#| label: pipeline-svg
+#| results: asis
+svg <- tikz_svg("pipeline", sprintf(r"(
+\node[src] (espn) at (-3.15,0) {ESPN\\schedule, box scores, play-by-play};
+\node[src] (cbbd) at (0,0) {CBBD\\games, sites, lines, recruits};
+\node[src] (torv) at (3.15,0) {Torvik\\preseason and player ratings};
+\node[src,text width=18mm] (duck) at (0,-2.6) {Database};
+\node[prep] (poss) at (-3.15,-4.8) {Possessions; garbage time cut};
+\node[model] (shot) at (0,-4.8) {Shot model, shooters' free-throw rates};
+\node[model] (roster) at (3.15,-4.8) {Roster model: preseason priors};
+\node[prep] (m100) at (-3.15,-7.0) {Margin per 100 regulation possessions};
+\node[prep] (lux) at (0,-7.0) {Luck-adjusted margin per 100 live possessions};
+\node[model,text width=22mm] (stan) at (0,-9.2) {Power model};
+\node[model] (tempo) at (-3.15,-11.2) {Tempo model, half-life %d days};
+\node[outp,text width=20mm] (rat) at (0,-11.2) {Ratings};
+\node[outp] (pred) at (-1.65,-13.2) {Spreads, win prob., totals};
+\node[outp] (wab) at (1.65,-13.2) {WAB, field odds};
+\foreach \s in {espn,cbbd,torv} \draw[e] (\s) -- (duck);
+\draw[e] (torv) -- (roster);
+\draw[e] (duck) -- (poss); \draw[e] (duck) -- (shot);
+\draw[e] (poss) -- (m100); \draw[e] (poss) -- (lux); \draw[e] (shot) -- (lux);
+\draw[e] (m100) -- (stan); \draw[e] (lux) -- (stan); \draw[e] (roster) -- (stan);
+\draw[e] (duck.west) -| (-4.8,-11.2) -- (tempo.west);
+\draw[e] (stan) -- (rat); \draw[e] (rat) -- (pred); \draw[e] (rat) -- (wab); \draw[e] (tempo) -- (pred);
+)", k$TEMPO$half_life))
+cat(sprintf("![](%s){style=\"max-width: 560px\"}\n", svg))
+```
+
+Cylinders are data, rectangles are steps, blue boxes are models, and rounded boxes are outputs.
+
+:::
+
+By [garbage time]{.term} we mean play after the game is decided, and we drop it. The tempo model
+predicts a game's possessions from both teams' recent pace, weighting a game by half every
+`r k$TEMPO$half_life` days. WAB, [wins above bubble]{.term}, counts a team's wins against those a
+team on the edge of the NCAA tournament field would expect on the same schedule.
+
+## Ratings start at a prior and walk
+
+We color symbols by kind: [parameters]{style="color:#0059CC"}, [latent variables]{style="color:#A1007B"}, [covariates]{style="color:#00836F"}, and [observed outcomes]{style="color:#A26800"}. Black symbols are indices, standard normal variates, and placeholders such as $m$ and $s$.
+
+::: {.defn label="Teams and states."}
+Let $i = 1, \dots, N$ index the Division I teams and $c = 1, \dots, C$ the conferences, and write
+$c(i)$ for team $i$'s conference. Each team has a preseason state $k = 0$ and one state
+$k = 1, \dots, K_i$ for each `r cfg$state_days`-day period in which it plays. We write $\clat{r_{i,k}}$
+for its [rating]{.term} in state $k$, its strength in points per 100 possessions against an average
+Division I team on a neutral floor.
+:::
+
+Consider first the preseason. Suppose each team starts at its conference's mean plus a preseason
+prediction, and write $\mathcal{N}(m, s^2)$ for the normal distribution with mean $m$ and standard
+deviation $s$.
+
+::: {.defn label="Preseason state."}
+$$
+\begin{aligned}
+\clat{\mu_c} &\sim \mathcal{N}(0,\ \cpar{\sigma_{\mathrm{conf}}^2}) \\
+\clat{r_{i,0}} &= \clat{\mu_{c(i)}} + \cpar{\beta_{\mathrm{prev}}}\, \cdat{d_i} + \cpar{\beta_{\mathrm{prev2}}}\, \cdat{d^{(2)}_i} \\
+  &\quad + \sqrt{\cpar{\sigma_{\mathrm{team}}^2} + \cpar{\beta_{\mathrm{prev}}^2} \cdat{s_i^2}}\; z_i \\
+z_i &\sim \mathcal{N}(0, 1)
+\end{aligned}
+$$
+where $\clat{\mu_c}$ is conference $c$'s mean and $\cpar{\sigma_{\mathrm{conf}}}$ the standard deviation of those means;
+$\cdat{d_i}$ is the roster model's prediction of team $i$'s rating, $\cdat{s_i}$ the posterior standard deviation
+of its final rating last season (`r cfg$prior_sd_default` when it has none), and $\cdat{d^{(2)}_i}$ its
+final rating two seasons back (0 when it has none); $\cpar{\beta_{\mathrm{prev}}}$ and
+$\cpar{\beta_{\mathrm{prev2}}}$ are their coefficients, and $\cpar{\sigma_{\mathrm{team}}}$ is the standard deviation of team
+ratings within a conference. $z_i$ is a standard normal variate.
+:::
+
+Between states, we let a rating follow a Gaussian random walk whose variance grows linearly with the
+time since the last state.
+
+::: {.defn label="Weekly random walk."}
+$$
+\begin{aligned}
+\clat{r_{i,k}} &= \clat{r_{i,k-1}} + \cpar{\tau} \sqrt{\cdat{\Delta_{i,k}}}\; \varepsilon_{i,k} \\
+\varepsilon_{i,k} &\sim \mathcal{N}(0, 1)
+\end{aligned}
+$$
+where $\cdat{\Delta_{i,k}}$ is the number of periods between states $k - 1$ and $k$, $\cpar{\tau}$ is the
+standard deviation of the change over one period, and $\varepsilon_{i,k}$ is the standardized innovation.
+:::
+
+We publish team $i$'s rating $\clat{r_i}$ as the last state plus the random-walk change since, $\clat{r_i} = \clat{r_{i,K_i}} + \cpar{\tau}\sqrt{\cdat{\Delta_i}}\,\xi_i$,
+where $\xi_i \sim \mathcal{N}(0, 1)$ and $\cdat{\Delta_i}$ is the number of periods from state $K_i$ to the
+snapshot date, centered so the Division I mean is 0 in every draw.
+
+## Games link weekly team ratings
+
+::: {.defn label="Games."}
+Let $g = 1, \dots, G$ index the games between Division I teams, with home team $h(g)$ and away team
+$a(g)$, and write $\clat{r_{h,g}}$ and $\clat{r_{a,g}}$ for their ratings in game $g$'s period. Let $\cdat{v_g}$ be $1$ on
+the home team's floor and $0$ at a neutral site. The game's expected margin is then
+$$
+\clat{\mu_g} = \clat{r_{h,g}} - \clat{r_{a,g}} + \cpar{\eta}\, \cdat{v_g},
+$$
+where $\cpar{\eta}$ is the home-court advantage.
+:::
+
+Now consider the likelihood. We observe each game twice: as a luck-adjusted efficiency margin $\cobs{e_g}$
+and as the margin $\cobs{y_g}$.
+
+::: {.defn label="Likelihood."}
+$$
+\begin{aligned}
+\cobs{e_g} &\sim \mathcal{N}\!\left(\cpar{\lambda} \clat{\mu_g},\ \cpar{\sigma_e^2} / \cdat{w^e_g}\right) \\
+\cobs{y_g} \mid \cobs{e_g} &\sim \mathcal{N}\!\left(\clat{m_g},\ \cpar{\sigma_m^2} / \cdat{w^m_g}\right) \\
+\clat{m_g} &= \clat{\mu_g} + \cpar{\kappa}\,(\cobs{e_g} - \cpar{\lambda} \clat{\mu_g})
+\end{aligned}
+$$
+where $\cobs{e_g}$ is the luck-adjusted margin per 100 live possessions, $\cobs{y_g}$ the regulation margin per
+100 regulation possessions, and $\cdat{w^e_g}$ and $\cdat{w^m_g}$ the live and regulation possessions over
+`r cfg$poss_ref`; live possessions are those before garbage time. $\cpar{\lambda}$ is the slope of $\cobs{e_g}$ on
+$\clat{\mu_g}$, $\cobs{e_g} - \cpar{\lambda}\clat{\mu_g}$ the [efficiency residual]{.term}, $\cpar{\kappa}$ the coefficient on that
+residual, $\clat{m_g}$ the conditional mean of the margin given $\cobs{e_g}$, and $\cpar{\sigma_e}$ and $\cpar{\sigma_m}$ the residual standard deviations at
+`r cfg$poss_ref` possessions.
+:::
+
+Conditioning the margin on the efficiency residual keeps one game from counting as two independent
+pieces of evidence. Suppose instead that a game has no play-by-play; then there is no $\cobs{e_g}$, and we
+use the margin's marginal distribution. A game against a team outside Division I also adds the variance of
+those teams' ratings.
+
+::: {.defn label="Games without efficiency, and outside Division I."}
+$$
+\begin{aligned}
+\cobs{y_g} &\sim \mathcal{N}\!\left(\clat{\mu_g},\ \cpar{\sigma_m^2} / \cdat{w^m_g} + \cpar{\kappa^2} \cpar{\sigma_e^2} / \cdat{w^e_g}\right) \\
+\cobs{y^{\mathrm{nd}}_j} &\sim \mathcal{N}\!\left(\clat{r_{i(j)}} - \cpar{\mu_{\mathrm{nd}}} + \cpar{\eta} \cdat{v_j},\ \clat{s_j^2}\right) \\
+\clat{s_j^2} &= (\cpar{\sigma_m^2} + \cpar{\kappa^2}\cpar{\sigma_e^2})/\cdat{w_j} + \cpar{\sigma_{\mathrm{nd}}^2}
+\end{aligned}
+$$
+where $j = 1, \dots, J$ are games against non-Division I teams, $\clat{r_{i(j)}}$ is the Division I
+team's rating in game $j$'s period, $\cobs{y^{\mathrm{nd}}_j}$ is the game's margin from that
+team's side, $\clat{s_j^2}$ its variance, $\cdat{w_j}$ its regulation possessions over `r cfg$poss_ref`, $\cdat{v_j}$ is $1$ at home, $-1$ away, and $0$ at a neutral site, and $\cpar{\mu_{\mathrm{nd}}}$ and $\cpar{\sigma_{\mathrm{nd}}}$ are the mean and standard deviation of
+non-Division I teams' ratings.
+:::
+
+::: {#fig-dag .diagram}
+
+```{r}
+#| label: dag-svg
+#| results: asis
+svg <- tikz_svg("dag", r"(
+\node[par] (sc) at (0,14.8) {$\sigma_{\mathrm{conf}}$};
+\node[lat] (mc) at (0,13.1) {$\mu_c$};
+\node[plate,fit={(mc)(2.0,12.2)}] (pc) {};
+\node[dat] (d) at (-2.4,10.9) {$d_i$};
+\node[dat] (d2) at (-2.4,9.8) {$d^{(2)}_i$};
+\node[dat] (s) at (-2.4,8.7) {$s_i$};
+\node[lat] (r0) at (0,9.8) {$r_{i,0}$};
+\node[lat] (rik) at (0,7.0) {$r_{i,k}$};
+\node[dat] (dl) at (-2.4,7.0) {$\Delta_{i,k}$};
+\node[plate,fit={(rik)(dl)(2.0,6.0)}] (pk) {};
+\node[plate,fit={(d)(r0)(pk)(2.35,5.35)}] (pi) {};
+\node[par] (bp) at (3.2,10.9) {$\beta_{\mathrm{prev}}$};
+\node[par] (bp2) at (3.2,9.8) {$\beta_{\mathrm{prev2}}$};
+\node[par] (st) at (3.2,8.7) {$\sigma_{\mathrm{team}}$};
+\node[par] (tau) at (3.2,7.0) {$\tau$};
+\node[dat] (v) at (-2.4,3.9) {$v_g$};
+\node[det] (mu) at (0,3.9) {$\mu_g$};
+\node[par] (eta) at (3.2,3.9) {$\eta$};
+\node[obs] (eg) at (-1.1,1.8) {$e_g$};
+\node[obs] (yg) at (1.1,1.8) {$y_g$};
+\node[dat] (w) at (-2.6,1.8) {$w_g$};
+\node[plate,fit={(v)(mu)(eg)(yg)(w)(2.1,0.85)}] (pg) {};
+\node[par] (lam) at (-1.8,-0.9) {$\lambda$};
+\node[par] (se) at (-0.6,-0.9) {$\sigma_e$};
+\node[par] (kap) at (0.6,-0.9) {$\kappa$};
+\node[par] (sm) at (1.8,-0.9) {$\sigma_m$};
+\node[obs] (ynd) at (4.6,1.8) {$y^{\mathrm{nd}}_j$};
+\node[plate,fit={(ynd)(6.1,0.85)}] (pj) {};
+\node[par] (mnd) at (4.0,-0.9) {$\mu_{\mathrm{nd}}$};
+\node[par] (snd) at (5.2,-0.9) {$\sigma_{\mathrm{nd}}$};
+\draw[pe] (sc) -- (mc);
+\draw[e] (mc) -- (r0); \draw[e] (d) -- (r0); \draw[e] (d2) -- (r0); \draw[e] (s) -- (r0);
+\draw[pe] (bp) -- (r0); \draw[pe] (bp2) -- (r0); \draw[pe] (st) -- (r0);
+\draw[e] (r0) -- (rik); \draw[e] (dl) -- (rik); \draw[pe] (tau) -- (rik);
+\draw[e] (rik.60) to[out=60,in=15,looseness=7] node[above right,font=\scriptsize,inner sep=1pt] {$k{-}1\to k$} (rik.15);
+\draw[e] (rik) -- node[left,font=\scriptsize,pos=0.55] {$h(g),\,a(g)$} (mu);
+\draw[e] (v) -- (mu); \draw[pe] (eta) -- (mu);
+\draw[e] (mu) -- (eg); \draw[e] (mu) -- (yg); \draw[e] (eg) -- (yg); \draw[e] (w) -- (eg);
+\draw[e] (w.south) to[out=-60,in=-120] (yg.south);
+\draw[pe] (lam) -- (eg); \draw[pe] (lam) -- (yg); \draw[pe] (se) -- (eg); \draw[pe] (kap) -- (yg); \draw[pe] (sm) -- (yg);
+\draw[e] (rik.-20) .. controls (3.0,6.4) and (4.6,4.6) .. (ynd.north);
+\draw[pe] (eta) -- (ynd); \draw[pe] (mnd) -- (ynd); \draw[pe] (snd) -- (ynd);
+\draw[pe,draw=blue!45] (sm) -- (ynd); \draw[pe,draw=blue!45] (kap) to[bend right=14] (ynd);
+\node[plab] at (pc.south east) {$c=1,\dots,C$};
+\node[plab] at (pk.south east) {$k=1,\dots,K_i$};
+\node[plab] at (pi.south east) {$i=1,\dots,N$};
+\node[plabn] at (pg.north east) {$g=1,\dots,G$};
+\node[plabn] at (pj.north east) {$j=1,\dots,J$};
+)")
+cat(sprintf("![](%s){style=\"max-width: 520px\"}\n", svg))
+```
+
+Shaded nodes are observed, squares are covariates, blue circles are parameters, the double circle
+is computed, and $\cdat{w_g}$ stands for $(\cdat{w^e_g}, \cdat{w^m_g})$.
+
+:::
+
+## Priors come from past seasons
+
+We write SD for standard deviation and $\mathcal{N}^{+}(m, s^2)$ for $\mathcal{N}(m, s^2)$ truncated at 0. The priors on
+$\cpar{\sigma_{\mathrm{conf}}}$, $\cpar{\sigma_{\mathrm{team}}}$, $\cpar{\tau}$, and $\cpar{\eta}$ are pooled from refits of each
+past season's final snapshot under vague priors; the rest are weakly informative.
+
+$$
+\begin{aligned}
+\cpar{\sigma_{\mathrm{conf}}} &\sim `r nn(cfg$sigma_conf_prior, TRUE)` \\
+\cpar{\sigma_{\mathrm{team}}} &\sim `r nn(cfg$sigma_team_prior, TRUE)` \\
+\cpar{\beta_{\mathrm{prev}}} &\sim `r nn(cfg$b_prev_prior)`\ \text{on } [0, 1.2] \\
+\cpar{\beta_{\mathrm{prev2}}} &\sim `r nn(cfg$b_prev2_prior)` \\
+\cpar{\tau} &\sim `r nn(cfg$tau_prior, TRUE)` \\
+\cpar{\eta} &\sim `r nn(cfg$hca_prior)` \\
+\cpar{\lambda} &\sim `r nn(cfg$lambda_prior, TRUE)` \\
+\cpar{\sigma_e} &\sim `r nn(cfg$sigma_eff_prior, TRUE)` \\
+\cpar{\kappa} &\sim `r nn(cfg$kappa_prior)` \\
+\cpar{\sigma_m} &\sim `r nn(cfg$sigma_m_prior, TRUE)` \\
+\cpar{\mu_{\mathrm{nd}}} &\sim `r nn(cfg$r_nd_prior)` \\
+\cpar{\sigma_{\mathrm{nd}}} &\sim `r nn(cfg$sigma_nd_prior, TRUE)`
+\end{aligned}
+$$
+
+For 2020-21 we take $\cpar{\eta} \sim `r nn(cfg$hca_prior_season[["2021"]])`$, since its arenas were
+empty. The table sets each prior beside its posterior mean on `r day`.
+
+```{r}
+#| label: params-table
+#| results: asis
+row <- function(sym, meaning, name, prior, post) tibble(
+  Parameter = sprintf("%s<br><span class=\"meaning\">%s%s</span>", sym, meaning, ""),
+  Prior = prior, `Posterior mean` = post)
+pr <- function(p, plus = FALSE, extra = "") paste0("$", nn(p, plus), "$", extra)
+tab(bind_rows(
+  row("$\\cpar{\\sigma_{\\mathrm{conf}}}$", "SD of conference means", "sigma_conf", pr(cfg$sigma_conf_prior, TRUE), pm("sigma_conf")),
+  row("$\\cpar{\\sigma_{\\mathrm{team}}}$", "Preseason SD of teams in a conference", "sigma_team", pr(cfg$sigma_team_prior, TRUE), pm("sigma_team")),
+  row("$\\cpar{\\beta_{\\mathrm{prev}}}$", "Coefficient on the preseason prediction", "b_prev", pr(cfg$b_prev_prior, extra = " on [0, 1.2]"), pm("b_prev")),
+  row("$\\cpar{\\beta_{\\mathrm{prev2}}}$", "Coefficient on the rating two seasons back", "b_prev2", pr(cfg$b_prev2_prior), pm("b_prev2")),
+  row("$\\cpar{\\tau}$", sprintf("Random-walk SD per %d days", cfg$state_days), "tau", pr(cfg$tau_prior, TRUE), pm("tau")),
+  row("$\\cpar{\\eta}$", "Home-court advantage", "hca", pr(cfg$hca_prior), pm("hca")),
+  row("$\\cpar{\\lambda}$", "Slope of $\\cobs{e_g}$ on $\\clat{\\mu_g}$", "lambda", pr(cfg$lambda_prior, TRUE), pm("lambda")),
+  row("$\\cpar{\\sigma_e}$", sprintf("Residual SD of $\\cobs{e_g}$ at %d possessions", cfg$poss_ref), "sigma_eff", pr(cfg$sigma_eff_prior, TRUE), pm("sigma_eff")),
+  row("$\\cpar{\\kappa}$", "Coefficient on the $\\cobs{e_g}$ residual in $\\cobs{y_g}$", "kappa", pr(cfg$kappa_prior), pm("kappa")),
+  row("$\\cpar{\\sigma_m}$", "Residual SD of $\\cobs{y_g}$ given $\\cobs{e_g}$", "sigma_m", pr(cfg$sigma_m_prior, TRUE), pm("sigma_m")),
+  row("$\\cpar{\\bar\\sigma}$", "Marginal SD of $\\cobs{y_g}$, $\\sqrt{\\cpar{\\sigma_m^2} + \\cpar{\\kappa^2}\\cpar{\\sigma_e^2}}$", "sigma_game", "derived", pm("sigma_game")),
+  row("$\\cpar{\\mu_{\\mathrm{nd}}}$", "Mean non-Division I rating", "r_nd", pr(cfg$r_nd_prior), "–"),
+  row("$\\cpar{\\sigma_{\\mathrm{nd}}}$", "SD of non-Division I ratings", "sigma_nd", pr(cfg$sigma_nd_prior, TRUE), "–")
+))
+```
+
+A dash marks a posterior the snapshot doesn't store.
+
+## What each game and team adds
+
+```{r}
+#| label: data-table
+#| results: asis
+drow <- function(sym, level, def) tibble(Symbol = sprintf("%s<br><span class=\"meaning\">%s</span>", sym, level), Definition = def)
+tab(bind_rows(
+  drow("$\\cobs{y_g}$", "game", "Regulation margin per 100 regulation possessions; overtime counts as a tie"),
+  drow("$\\cobs{e_g}$", "game", sprintf("Actual 2-point makes, expected 3-point makes from the shot model, and expected free throws at each shooter's rate (shrunk toward the previous season's league rate with %d attempts), per 100 live possessions, garbage time cut", k$FT_SHRINK)),
+  drow("$\\cdat{w^m_g},\\ \\cdat{w^e_g}$", "game", sprintf("Regulation and live possessions over %d", cfg$poss_ref)),
+  drow("$\\cdat{v_g}$", "game", "1 on the home team's floor, 0 at a neutral site; a \"neutral\" game on a team's own floor counts as home"),
+  drow("$\\cdat{d_i}$", "team", sprintf("The roster model's preseason prediction, once %d team-seasons of history exist", k$ROSTER_MIN_TRAIN)),
+  drow("$\\cdat{s_i}$", "team", sprintf("Posterior SD of last season's final rating (%d when unknown)", cfg$prior_sd_default)),
+  drow("$\\cdat{d^{(2)}_i}$", "team", "Final rating two seasons back (0 when unknown)"),
+  drow("$\\cdat{\\Delta_{i,k}}$", "team-state", sprintf("%d-day periods since the team's previous state", cfg$state_days))
+))
+```
+
+## Draws become point spreads and odds
+
+Consider a game with $\cdat{\hat n}$ possessions predicted by the tempo model. Its point spread is the posterior
+mean of $\clat{\mu_g} \cdat{\hat n} / 100$, and its win probability is the average over draws of
+$\Phi\!\left(\clat{\mu_g} \sqrt{\cdat{\hat n} / `r cfg$poss_ref`} / \cpar{\bar\sigma}\right)$, where $\cpar{\bar\sigma} = \sqrt{\cpar{\sigma_m^2} + \cpar{\kappa^2}\cpar{\sigma_e^2}}$
+is the marginal standard deviation of the margin and $\Phi$ the standard normal distribution function. For WAB, each draw picks its own last at-large team, and each
+game adds the win minus the chance that team would have won it at the same venue. Playing out the
+rest of the season and the conference tournaments in the same draws gives the field odds.
