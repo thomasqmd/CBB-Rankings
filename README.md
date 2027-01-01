@@ -98,6 +98,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cbb-rankings.injurie
 | `R/01_ingest.R` | ESPN, CBBD (date-windowed under the 3,000-row cap) and Torvik fetchers, readers, team names |
 | `R/01_sync.R` | Raw files → `data/cbb.duckdb` (tables above) |
 | `R/02_prep.R` | Games table, possessions, play parsing for every ESPN format, shot model, luck-adjusted margins |
+| `R/00_stan.R` | The sampler behind every fit: stanli, with CmdStan as the reference engine |
 | `R/03_model.R` | `model_config()`, Stan inputs per snapshot, fitting with gates, ratings, predictions, preseason prior |
 | `R/04_resume.R` | WAB per draw, the season simulation (rest of the regular season, conference tournaments, field odds), team sheet (quadrants, SOR, luck, Colley) |
 | `R/05_snapshot.R` | Snapshot dates, one snapshot's outputs, backtest (margins, win probabilities, totals), coverage report |
@@ -108,6 +109,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cbb-rankings.injurie
 | `docs/dashboard.qmd` | Quarto + Observable JS dashboard → `docs/index.html` (styles in `docs/styles/cbb.css`) |
 | `docs/reports/` | `season_retro.qmd`, `model_diagnostics.qmd` (rendered by the pipeline) |
 | `data/postseason_bans.csv` | NCAA postseason bans (team, season), hand-kept |
+| `check_engine.R` | Compares stanli with CmdStan under every model variant; run it after upgrading stanli or editing `stan/power.stan` |
 | `check_build.R` | Post-build checks (gates, coverage, membership, venues, missing games, player tables, injury archive, backtest and totals, shot calibration, prior sources, field odds, dashboard freshness) |
 | `scripts/daily_build.sh` | In-season daily build: `tar_make`, checks, run time and CBBD call count in `logs/daily_<date>.log` (launchd: `scripts/com.cbb-rankings.daily.plist`) |
 | `scripts/publish_pages.sh` | Publishes the dashboard (`docs/index.html`, not the reports) to GitHub Pages (`gh-pages`, one force-pushed commit); run by the daily build after passing checks |

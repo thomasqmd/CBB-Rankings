@@ -1011,7 +1011,7 @@ Turning a blowout of `r fmt(min(leak$margin))`--`r fmt(max(leak$margin))` points
 
 ## Sampling and Gates {#sec-gates}
 
-Each posterior is sampled with the No-U-Turn sampler [@hoffmanNoUTurnSampler2014] in Stan [@carpenterStanProbabilisticProgramming2017] via CmdStan: `r cfg$chains` chains of `r fmt(cfg$warmup)` warm-up and `r fmt(cfg$sampling)` sampling iterations, target acceptance `r cfg$adapt_delta`. A fit is checked against four gates on every team's centred rating at the snapshot date and every structural parameter: rank-normalised $\widehat{R} \le 1.01$ and bulk effective sample size of at least 400 [@vehtariRankNormalizationFoldingLocalization2021], no divergent transitions, and E-BFMI above 0.2 in every chain [@betancourtConceptualIntroductionHamiltonian2017]. A snapshot that fails is still published, with the failure recorded; the informative priors of @sec-priors were adopted precisely because they make failures rare. The resume, the team sheet and the season simulation use all `r fmt(cfg$chains * cfg$sampling)` draws. @tbl-mcse measures what that buys, from the Selection Monday refits of every complete season: the Monte Carlo standard errors of the published quantities.
+Each posterior is sampled with the No-U-Turn sampler [@hoffmanNoUTurnSampler2014] in Stan [@carpenterStanProbabilisticProgramming2017], run by the interpreter stanli, whose log density and gradient were checked against CmdStan's for every version of the model used here: `r cfg$chains` chains of `r fmt(cfg$warmup)` warm-up and `r fmt(cfg$sampling)` sampling iterations, target acceptance `r cfg$adapt_delta`. A fit is checked against four gates on every team's centred rating at the snapshot date and every structural parameter: rank-normalised $\widehat{R} \le 1.01$ and bulk effective sample size of at least 400 [@vehtariRankNormalizationFoldingLocalization2021], no divergent transitions, and E-BFMI above 0.2 in every chain [@betancourtConceptualIntroductionHamiltonian2017]. A snapshot that fails is still published, with the failure recorded; the informative priors of @sec-priors were adopted precisely because they make failures rare. The resume, the team sheet and the season simulation use all `r fmt(cfg$chains * cfg$sampling)` draws. @tbl-mcse measures what that buys, from the Selection Monday refits of every complete season: the Monte Carlo standard errors of the published quantities.
 
 ```{r}
 #| label: tbl-mcse
@@ -2310,14 +2310,14 @@ cat(readLines(file.path(root, "stan/power.stan")), sep = "\n")
 
 The published pipeline is run with `targets::tar_make()` from the project root, after setting an API key for CollegeBasketballData.com; the first full build fits all `r fmt(n_snap + 1)` posteriors in one to two hours on sixteen cores, and later runs fit only new snapshots. The analyses of this paper and the paper itself are targets defined in `_targets.R` and `R/08_analysis.R`, built with `CBB_PAPER=1 Rscript -e 'targets::tar_make()'` (several more hours) and rerun whenever their inputs change. Every number and figure is read from the store and nothing is refitted at render time.
 
-**Randomness.** Every fit uses a fixed seed (2026 for the published fits and most analyses, $2026 + i$ for the $i$-th simulation-based calibration season and for each ablation snapshot, and a seed per step for the replicated data and bootstraps), so a rebuild on the same data and software reproduces every number.
+**Randomness.** Every fit uses a fixed seed (2026 for the published fits and most analyses, $2026 + i$ for the $i$-th simulation-based calibration season and for each ablation snapshot, and a seed per step for the replicated data and bootstraps), so a rebuild on the same data, software and machine reproduces every number.
 
-**Software.** R package versions are recorded in `renv.lock` at the project root; @tbl-software lists the main ones and CmdStan.
+**Software.** R package versions are recorded in `renv.lock` at the project root; @tbl-software lists the main ones and CmdStan, the reference stanli was checked against.
 
 ```{r}
 #| label: tbl-software
 #| tbl-cap: "Software versions used for this render."
-pk <- c("targets", "tarchetypes", "cmdstanr", "posterior", "loo", "priorsense", "dplyr", "ggplot2", "igraph")
+pk <- c("targets", "tarchetypes", "stanli", "cmdstanr", "posterior", "loo", "priorsense", "dplyr", "ggplot2", "igraph")
 tibble::tibble(
   Component = c("R", "CmdStan", pk),
   Version = c(paste(R.version$major, R.version$minor, sep = "."),

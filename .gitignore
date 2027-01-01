@@ -3,6 +3,7 @@ data/derived/
 *.duckdb
 _targets/
 stan/power
+stan/*.mir
 stan/*.exe
 .Rhistory
 .RData

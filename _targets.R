@@ -37,7 +37,7 @@ CORES <- as.integer(Sys.getenv("CBB_CORES", parallel::detectCores()))
 FIT_WORKERS <- max(1L, CORES %/% 4L)
 
 tar_option_set(
-  packages = c("dplyr", "tidyr", "posterior", "cmdstanr"),
+  packages = c("dplyr", "tidyr", "posterior"),
   memory = "transient",
   garbage_collection = TRUE,
   controller = crew::crew_controller_local(workers = FIT_WORKERS, seconds_idle = 60)
@@ -153,9 +153,9 @@ list(
   tar_target(stan_file, "stan/power.stan", format = "file"),
   tar_target(torvik_names, "data/torvik_names.csv", format = "file"),
   tar_target(bans_file, "data/postseason_bans.csv", format = "file"),
-  # Compiles the model once here, so parallel fits never race to rebuild the same executable
+  # Prepares the model once here (R/00_stan.R), so parallel fits never race to do it
   tar_target(cfg, {
-    cmdstanr::cmdstan_model(stan_file)
+    if (stan_engine() == "cmdstan") cmdstanr::cmdstan_model(stan_file) else stan_mir(stan_file)
     model_config(stan_file = stan_file)
   }),
   # Refreshes live seasons each run (final seasons make no requests); returns a data fingerprint

@@ -213,13 +213,11 @@ tempo_model <- function(g, teams, snap_date = NULL) {
   out
 }
 
-# The CmdStan fit of one input (sample_power) and its summaries (fit_snapshot). seed: cfg$seed
+# The Stan fit of one input (sample_power) and its summaries (fit_snapshot). seed: cfg$seed
 # unless given.
 sample_power <- function(inp, cfg = model_config(), seed = cfg$seed) {
-  mod <- cmdstanr::cmdstan_model(cfg$stan_file, quiet = TRUE)
-  mod$sample(data = inp$stan, chains = cfg$chains, parallel_chains = cfg$chains,
-             iter_warmup = cfg$warmup, iter_sampling = cfg$sampling,
-             adapt_delta = cfg$adapt_delta, seed = seed, refresh = 0, show_messages = FALSE)
+  sample_stan(cfg$stan_file, inp$stan, chains = cfg$chains, iter_warmup = cfg$warmup,
+              iter_sampling = cfg$sampling, adapt_delta = cfg$adapt_delta, seed = seed)
 }
 
 # The structural parameters a fit reports under cfg's switches (sigma_game derived)
